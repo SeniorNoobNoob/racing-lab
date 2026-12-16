@@ -5,88 +5,65 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Racing Lab</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/app.css?v=1">
-    <script type="module" src="/js/main.js?v=1"></script>
+    <link rel="stylesheet" href="/app.css?v=2">
+    <script type="module" src="/js/main.js?v=2"></script>
   </head>
   <body>
     <header class="top">
       <h1>Racing Lab</h1>
+      <form id="setup" class="sentence" aria-label="Choose a training"></form>
       <nav aria-label="Pages">
-        <button type="button" data-page="train" aria-pressed="true">Train</button>
+        <button type="button" data-page="train" aria-pressed="true">Lab</button>
         <button type="button" data-page="compare" aria-pressed="false">Compare</button>
         <button type="button" data-page="learn" aria-pressed="false">Learn</button>
       </nav>
-      <p id="status" role="status">Connecting…</p>
     </header>
 
-    <main id="page-train" class="train">
-      <form id="setup" class="setup" aria-label="Training setup"></form>
-
+    <main id="page-train" class="lab">
       <section class="stage" aria-label="Track">
-        <div class="bar">
-          <div class="choice" id="view-choice" role="group" aria-label="What to watch">
-            <button type="button" data-view="film" aria-pressed="true">Training</button>
-            <button type="button" data-view="test" aria-pressed="false">Test drive</button>
+        <div id="track" class="track"></div>
+
+        <div class="readout">
+          <p id="headline" class="headline" role="status">Connecting…</p>
+          <p id="subline"></p>
+          <p id="advice" class="advice" hidden></p>
+          <label id="track-choice" hidden>Track <select id="track-select"></select></label>
+        </div>
+
+        <div class="tabs" id="tabs" role="group" aria-label="Details">
+          <button type="button" data-tab="lesson" aria-pressed="false">Lesson</button>
+          <button type="button" data-tab="brain" aria-pressed="false">Brain</button>
+          <button type="button" data-tab="numbers" aria-pressed="false">Numbers</button>
+          <button type="button" data-tab="tests" aria-pressed="false">Tests</button>
+          <button type="button" data-tab="code" aria-pressed="false">Code</button>
+        </div>
+
+        <div id="transport" class="dock" hidden>
+          <button type="button" id="pause">Pause learning</button>
+          <button type="button" id="explain" class="strong">Explain one update</button>
+          <div class="pace" id="pace" role="group" aria-label="Learning speed">
+            <span>Learning speed</span>
+            <button type="button" data-pace="calm" aria-pressed="true">Calm</button>
+            <button type="button" data-pace="fast" aria-pressed="false">Fast</button>
+            <button type="button" data-pace="max" aria-pressed="false">Full</button>
           </div>
-          <label id="track-label" hidden>Track <select id="track"></select></label>
-          <label>Colour the road by
-            <select id="map">
-              <option value="">nothing</option>
-              <option value="steering">steering</option>
-              <option value="throttle">throttle</option>
-              <option value="values">expected reward</option>
-            </select>
-          </label>
-          <label id="map-speed-label" hidden>at <input id="map-speed" type="range" min="2" max="20" step="1" value="10">
-            <output id="map-speed-value">10 m/s</output></label>
         </div>
-        <div class="canvas-wrap">
-          <canvas id="track-canvas" role="img" aria-label="Cars on the track"></canvas>
-          <p id="caption" class="caption"></p>
-          <div id="map-legend" class="map-legend" hidden></div>
+        <div id="past" class="dock" hidden>
+          <span id="past-text"></span>
+          <button type="button" id="back-to-live" class="strong">Back to live</button>
         </div>
-        <div class="bar">
-          <button type="button" id="pause" disabled>Pause</button>
-          <button type="button" id="step" disabled>One update</button>
-          <label>Slow motion <input id="delay" type="range" min="0" max="2" step="0.1" value="0"></label>
-          <label id="checkpoint-label" hidden>Test drive after <output id="checkpoint-value"></output>
-            <input id="checkpoint" type="range" min="0" value="0" step="1"></label>
-        </div>
-        <dl id="tiles" class="tiles"></dl>
-        <div id="hints" class="hints" aria-live="polite"></div>
+        <div id="story" class="story" hidden></div>
       </section>
 
-      <aside class="side" aria-label="Explanation">
-        <div class="choice" id="side-choice" role="group" aria-label="Panel">
-          <button type="button" data-side="lesson" aria-pressed="true">How it works</button>
-          <button type="button" data-side="decision" aria-pressed="false">Decision</button>
-          <button type="button" data-side="code" aria-pressed="false">Code</button>
-        </div>
-        <div id="side-lesson"></div>
-        <div id="side-decision" hidden></div>
-        <div id="side-code" hidden></div>
+      <aside id="panel" class="panel" aria-label="Details" hidden>
+        <div id="tab-lesson" hidden></div>
+        <div id="tab-brain" hidden></div>
+        <div id="tab-numbers" hidden></div>
+        <div id="tab-tests" hidden></div>
+        <div id="tab-code" hidden></div>
       </aside>
 
-      <section class="curves" aria-label="Learning curves">
-        <div id="progress-chart" class="chart-card wide"></div>
-        <div id="metric-charts" class="metric-charts"></div>
-      </section>
-
-      <section class="experiments" aria-label="Look closer">
-        <div class="card">
-          <h2>Does it work on other levels?</h2>
-          <p>Sends the current driver to all six levels, even those it has never trained on.</p>
-          <button type="button" id="all-levels">Test on all levels</button>
-          <div id="all-levels-result"></div>
-        </div>
-        <div class="card">
-          <h2>Which situations are there?</h2>
-          <p>Nobody labelled this data. K-means groups similar moments of a drive, and PCA squashes ten numbers to two
-            so that they can be drawn.</p>
-          <button type="button" id="situations">Find situations</button>
-          <div id="situations-result"></div>
-        </div>
-      </section>
+      <section id="timeline" class="timeline" aria-label="Learning curve" hidden></section>
     </main>
 
     <main id="page-compare" class="page" hidden></main>

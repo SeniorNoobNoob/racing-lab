@@ -13,9 +13,14 @@ steps = [
   "Repeat inside each group until the tree is deep enough.",
   "Grow the next tree on other examples. The forest's answer is the average of all trees.",
 ]
-good_at = "Strong on table-like data with little tuning. You can follow every question in the decision panel."
+good_at = "Strong on table-like data with little tuning. You can follow every question in the Brain panel."
 struggles_with = "The answers jump from one step to the next, so the steering is never quite smooth."
 experiments = [
   "One tree with depth 20: watch training and validation error drift apart. That is overfitting.",
   "The same depth with 30 trees: the validation error falls again.",
 ]
+
+[story]
+drive = "The student drives and the instructor sits next to it. At every moment the instructor says what it would have done."
+judge = "Blue: the student would do about the same as the instructor. Red: it is far off."
+change = "One new tree grows from the collected answers and gets a vote."

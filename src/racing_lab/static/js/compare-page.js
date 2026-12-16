@@ -2,11 +2,11 @@
 
 import { get } from "./api.js";
 import { LineChart } from "./charts.js";
-import { colour, el, lap, number, percent } from "./dom.js";
-import { TrackView } from "./track-view.js";
+import { el, lap, number, percent } from "./dom.js";
+import { TrackView, palette } from "./track-view.js";
 
 const COLOURS = ["--series-1", "--series-2", "--series-3"]; // more could not be told apart by everyone
-const SPEED = 15; // replay steps per second, 1.5 times reality
+const SPEED = 20; // replay steps per second, twice reality
 
 export class ComparePage {
   constructor(page, catalog) {
@@ -15,8 +15,7 @@ export class ComparePage {
     this.chosen = new Map(); // run id -> { run, colour, replay }
     this.table = el("div", { class: "table-wrap" });
     this.message = el("p", { class: "soft", role: "status" });
-    this.canvas = el("canvas", { role: "img", "aria-label": "Ghost race" });
-    this.canvas.style.height = "420px";
+    this.ghosts = el("div", { class: "ghosts" });
     this.legend = el("div", { class: "legend" });
     const curve = el("div", { class: "chart-card" });
     this.chart = new LineChart(curve, {
@@ -27,20 +26,28 @@ export class ComparePage {
       range: [0, 1],
       height: 220,
     });
-    this.race = el("div", { class: "card" }, el("h2", {}, "Ghost race"), this.legend, this.canvas);
+    this.race = el("section", { class: "stack" }, el("h2", {}, "Ghost race"), this.legend, this.ghosts);
     page.replaceChildren(
       el(
-        "section",
-        { class: "card" },
-        el("h2", {}, "Saved runs"),
-        el("p", { class: "soft" }, "Pick up to three runs of the same level. Every training is saved automatically."),
-        this.message,
-        this.table,
+        "div",
+        {},
+        el(
+          "section",
+          { class: "stack" },
+          el(
+            "div",
+            {},
+            el("h2", {}, "Let your drivers race each other"),
+            el("p", { class: "soft" }, "Pick up to three runs of the same level. Every training is saved automatically."),
+          ),
+          this.message,
+          this.table,
+        ),
+        this.race,
+        curve,
       ),
-      this.race,
-      curve,
     );
-    this.view = new TrackView(this.canvas, { carRadius: catalog.car.radius, obstacleRadius: catalog.obstacle_radius });
+    this.view = new TrackView(this.ghosts, { carRadius: catalog.car.radius, obstacleRadius: catalog.obstacle_radius });
     this.start = performance.now();
     const tick = () => {
       // The first run may still be loading, then there is no track yet.
@@ -172,13 +179,14 @@ export class ComparePage {
     const longest = Math.max(0, ...entries.map((c) => c.replay.points.length));
     const step = Math.floor(((performance.now() - this.start) / 1000) * SPEED);
     if (step > longest + SPEED) this.start = performance.now();
-    this.view.begin(step / 10);
-    this.view.drawObstacles();
+    if (!this.view.begin(step / 10)) return;
     entries.forEach(({ replay, colour: role }, i) => {
       const now = Math.min(step, replay.points.length - 1);
-      const isOver = now === replay.points.length - 1;
-      this.view.drawTrail(replay.points.slice(0, now + 1), colour(role));
-      this.view.drawCar(replay.points[now], { fill: colour(role), crashed: isOver && replay.crashed, label: String(i + 1) });
+      const place = replay.points[now];
+      const paint = palette[role.slice(2)];
+      this.view.line(replay.points.slice(0, now + 1), paint, { width: 0.6 });
+      this.view.car(place, paint, { label: String(i + 1) });
+      if (now === replay.points.length - 1 && replay.crashed) this.view.cross(place[0], place[1], 1.6, 1);
     });
   }
 }

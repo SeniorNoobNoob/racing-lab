@@ -99,6 +99,10 @@ class Evolution(Approach):
         elite = self.genes[ranking[: self.elite]]
         self.champion = elite[0].clone()
 
+        # For the explanation view: above zero means good enough for the elite.
+        border = score[ranking[self.elite - 1 : self.elite + 1]].mean()
+        self.judgement = (score - border).repeat(self.cars_each).expand(self.duration, -1)
+
         # Multiplication: every child copies a random elite driver with small random changes.
         children = self.population - self.elite
         parent = torch.randint(self.elite, (children,), generator=self.random, device=self.device)

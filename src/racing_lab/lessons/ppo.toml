@@ -22,3 +22,8 @@ experiments = [
   "Set the clip range to 1 and the learning rate to 0.02. Does it stay stable?",
   "Set the discount to 0.5 on level 3. The future hardly counts now, so it does not brake and flies off in the first bend.",
 ]
+
+[story]
+drive = "The cars follow the network, but with some randomness added. So they try slightly different things."
+judge = "Blue: this went better than the critic expected. Red: worse."
+change = "Better decisions become more likely, worse ones less likely. The clip range keeps the step small."

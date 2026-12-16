@@ -20,3 +20,8 @@ experiments = [
   "Set the learning rate to 1.0 and watch the error explode.",
   "Compare the training error with that of the neural network on level 3. The gap is underfitting.",
 ]
+
+[story]
+drive = "The student drives and the instructor sits next to it. At every moment the instructor says what it would have done."
+judge = "Blue: the student would do about the same as the instructor. Red: it is far off."
+change = "The 20 weights move a little towards the instructor's answers."

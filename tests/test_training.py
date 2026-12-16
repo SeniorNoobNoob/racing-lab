@@ -11,11 +11,14 @@ import torch
 from racing_lab.analysis.policy_map import LANES, policy_map
 from racing_lab.analysis.situations import find_situations, k_means, principal_components
 from racing_lab.cli import train
+from racing_lab.registry import APPROACHES
 from racing_lab.training.coach import advise
 from racing_lab.training.config import ConfigError, RunConfig
 from racing_lab.training.live import LiveSession, SessionError
 from racing_lab.training.runs import RunError, RunStore
+from racing_lab.training.show import CRASHED, DRIVING, STOPPED, WAITING, Show
 from racing_lab.training.trainer import Trainer, build_approach
+from racing_lab.world.demo_driver import demonstrate
 from racing_lab.world.levels import LEVELS
 from racing_lab.world.track import STATIONS
 
@@ -92,7 +95,10 @@ def titles(history: list[dict[str, Any]], evaluations: list[dict[str, Any]]) -> 
 
 
 def test_coach_recognizes_parked_cars():
-    assert "Parked" in titles([], [evaluation(score(crashed=0, progress=0.01))])
+    parked = evaluation(score(crashed=0, progress=0.01))
+
+    assert "Parked" in titles([], [parked | {"update": 60}])
+    assert "Parked" not in titles([], [parked | {"update": 5}])
 
 
 def test_coach_recognizes_overfitting():
@@ -149,6 +155,71 @@ def test_analysis_describes_the_driver(small_config):
     assert sum(group["share"] for group in situations["groups"]) == pytest.approx(1, abs=0.01)
 
 
+# ---- The show ----
+
+
+class Scripted:
+    """Stands in for an approach and always does the same."""
+
+    def __init__(self, steering: float, throttle: float):
+        self.action = torch.tensor([steering, throttle])
+
+    def act(self, observations: torch.Tensor) -> torch.Tensor:
+        return self.action.expand(len(observations), 2)
+
+
+class Instructor:
+    def __init__(self, race):
+        self.race = race
+
+    def act(self, observations: torch.Tensor) -> torch.Tensor:
+        return demonstrate(self.race)
+
+
+def test_cars_leave_the_start_line_one_after_the_other():
+    show = Show(LEVELS[1])
+    driver = Instructor(show.race)
+
+    driving = [sum(car[3] == DRIVING for car in show.step(driver)["cars"]) for _ in range(60)]
+
+    assert driving[0] == 1
+    assert driving[-1] == 5
+
+
+def test_crashed_car_returns_to_the_queue_and_says_how_far_it_got():
+    show = Show(LEVELS[1])
+
+    steps = [show.step(Scripted(-1.0, 1.0)) for _ in range(200)]
+
+    ends = [end for step in steps for end in step["ends"]]
+    assert ends
+    assert all(0 <= end["share"] < 0.5 for end in ends)
+    assert {car[3] for step in steps for car in step["cars"]} >= {WAITING, DRIVING, CRASHED}
+
+
+def test_parked_car_does_not_block_the_start_forever():
+    show = Show(LEVELS[1])
+
+    phases = {car[3] for _ in range(60) for car in show.step(Scripted(0.0, 0.0))["cars"]}
+
+    assert STOPPED in phases
+
+
+def test_good_drivers_finish_laps_without_jumping():
+    show = Show(LEVELS[2])
+    driver = Instructor(show.race)
+    steps = [show.step(driver) for _ in range(300)]
+
+    laps = [lap for step in steps for lap in step["laps"]]
+    for before, after in zip(steps[:-1], steps[1:], strict=True):
+        for old, new in zip(before["cars"], after["cars"], strict=True):
+            if old[3] == new[3] == DRIVING:
+                assert abs(old[0] - new[0]) + abs(old[1] - new[1]) < 4
+
+    assert laps
+    assert all(19 < lap["time"] < 24 for lap in laps)
+
+
 # ---- Live session ----
 
 
@@ -170,23 +241,45 @@ def is_paused(message: dict[str, Any]) -> bool:
     return message["status"]["state"] == "paused"
 
 
-def test_live_training_can_be_watched_paused_and_stepped(session, small_config):
+def test_show_runs_on_while_the_learning_is_paused(session, small_config):
     listener = session.listen()
     session.start(small_config("ppo"))
     wait_for(listener, "update")
-    wait_for(listener, "film")
 
     session.control("pause")
     wait_for(listener, "status", is_paused)
-    before = session.ask(lambda trainer: trainer.updates)
-    session.control("step")
-    wait_for(listener, "status", is_paused)
+    first = wait_for(listener, "show")
+    second = wait_for(listener, "show")
 
-    assert session.ask(lambda trainer: trainer.updates) == before + 1
+    assert second["steps"] == first["steps"] + len(second["frames"])
+
+
+def test_show_drives_with_new_knowledge_after_an_update(session, small_config):
+    listener = session.listen()
+
+    session.start(small_config("ppo"))
+
+    assert wait_for(listener, "show", lambda m: m["update"] >= 1)
+
+
+@pytest.mark.parametrize("name", [name for name in APPROACHES if name != "rules"])
+def test_one_update_can_be_explained(session, small_config, name):
+    listener = session.listen()
+    session.start(small_config(name))
+    wait_for(listener, "evaluation")
+
+    story = session.explain_update()
+
+    assert session.ask(lambda trainer: trainer.updates) == story["update"]
+    assert story["frames"]
+    assert len(story["judgement"]) == len(story["frames"])
+    assert len(story["judgement"][0]) == len(story["frames"][0])
+    assert len(story["change"]["steering"]) == STATIONS * LANES
 
 
 def test_late_listener_gets_the_whole_story(session, small_config):
     early = session.listen()
+    session.set_pace("max")
     session.start(small_config("q_table"))
     wait_for(early, "update", lambda m: m["row"]["update"] >= 3)
 
@@ -216,6 +309,7 @@ def test_forgotten_training_pauses_by_itself(session, small_config):
 def test_exploding_training_is_reported_not_hidden(session, small_config):
     listener = session.listen()
 
+    session.set_pace("max")
     session.start(small_config("network", learning_rate=2.0, momentum=0.99))
 
     status = wait_for(listener, "status", lambda m: m["status"]["state"] == "failed")

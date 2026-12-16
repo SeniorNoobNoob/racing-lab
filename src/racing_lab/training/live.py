@@ -1,5 +1,7 @@
 """The live session behind the web app: one training that runs in the background and can be controlled.
 
+What the browser shows is not the training itself but the live show (show.py), which drives with a copy.
+
 Only the training thread ever touches the model. Other threads put their wishes ("inspect this situation") on a
 list, and the training thread answers them between two updates. That way nobody reads a half-updated network.
 """
@@ -14,15 +16,20 @@ from concurrent.futures import Future
 from dataclasses import asdict
 from typing import Any
 
+from torch import Tensor
+
 from racing_lab.training.coach import advise
 from racing_lab.training.config import RunConfig
 from racing_lab.training.runs import RunRecorder, RunStore
+from racing_lab.training.show import LiveShow
+from racing_lab.training.story import tell_story
 from racing_lab.training.trainer import Trainer, Update
-from racing_lab.world.race import Film
 
 __all__ = ["LiveSession", "SessionError"]
 
-FILM_PAUSE = 1.0  # seconds between two films sent to the browser
+PACES = {"calm": 0.6, "fast": 0.2, "max": 0.0}  # seconds from one update to the next, at least
+CLOSE_TESTS = 40  # first updates that each get a test drive at a watchable pace, for a detailed learning curve
+KNOWLEDGE_PAUSE = 0.1  # seconds between two times the show gets new knowledge
 ANSWER_TIMEOUT = 20.0  # seconds a question may wait for the current update to end
 LISTENER_BACKLOG = 400  # messages kept for a slow browser before it is disconnected
 
@@ -44,8 +51,8 @@ class LiveSession:
         self._state = "idle"
         self._message = ""
         self._updates_wanted = 0  # the training pauses when this many updates are done
-        self._is_single_step = False  # whether somebody pressed "One update"
-        self._delay = 0.0  # seconds to wait after each update, for watching in slow motion
+        self._pace = "calm"
+        self._show: LiveShow | None = None
         self._recorder: RunRecorder | None = None
         self._replays: dict[str, Any] | None = None
 
@@ -78,7 +85,7 @@ class LiveSession:
                 listener.put({"kind": kind, **data})
 
     def _status(self) -> dict[str, Any]:
-        return {"state": self._state, "message": self._message, "delay": self._delay}
+        return {"state": self._state, "message": self._message, "pace": self._pace}
 
     def _snapshot(self) -> dict[str, Any]:
         recorder = self._recorder
@@ -110,38 +117,65 @@ class LiveSession:
         self.end()
         trainer = Trainer(config)
         recorder = RunRecorder(self.store.new_folder(config), trainer)
+        show = LiveShow(config, self._send, lambda: bool(self._listeners))
         with self._lock:
-            self._recorder, self._replays = recorder, None
+            self._recorder, self._replays, self._show = recorder, None, show
             self._updates_wanted = trainer.approach.pause_after
             self._state, self._message = "running", ""
             self._send_locked(**self._snapshot())
-        self._is_single_step = False
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, args=(trainer, recorder), name="training", daemon=True)
+        show.learn(trainer.knowledge(), 0)
+        show.start()
+        self._thread = threading.Thread(target=self._run, args=(trainer, recorder, show), name="training", daemon=True)
         self._thread.start()
 
     def control(self, action: str) -> None:
-        """`pause`, `resume`, or `step` for exactly one update."""
+        """`pause` or `resume` the learning. The show goes on in both cases."""
         if not self._recorder or self._state not in ("running", "paused"):
             raise SessionError("Nothing is training. Press Start first.")
-        trainer = self._recorder.trainer
         if action == "pause":
             self._set_state("paused")
         elif action == "resume":
-            self._is_single_step = False
+            trainer = self._recorder.trainer
             self._updates_wanted = trainer.updates + trainer.approach.pause_after
-            self._set_state("running")
-        elif action == "step":
-            self._is_single_step = True
-            self._updates_wanted = trainer.updates + 1
             self._set_state("running")
         else:
             raise SessionError("Unknown action.")
 
-    def set_delay(self, seconds: float) -> None:
-        """Wait this long after every update, from 0 (full speed) to 3 seconds."""
-        self._delay = min(max(seconds, 0.0), 3.0)
+    def set_pace(self, pace: str) -> None:
+        """How quickly updates follow each other: calm, fast or max."""
+        if pace not in PACES:
+            raise SessionError(f"Unknown pace. Choose one of: {', '.join(PACES)}.")
+        self._pace = pace
         self._send("status", status=self._status())
+
+    def choose_track(self, track: int, unseen: bool) -> None:
+        """Move the show to another track of the level."""
+        if not self._show:
+            raise SessionError("Nothing is training. Press Start first.")
+        try:
+            self._show.choose_track(track, unseen)
+        except IndexError:
+            raise SessionError("This level has no such track.") from None
+
+    def inspect(self, observation: Tensor) -> dict[str, Any]:
+        """Explain what the driver on show would do with this observation."""
+        if not self._show:
+            raise SessionError("There is no driver to ask yet. Press Start first.")
+        return self._show.inspect(observation)
+
+    def explain_update(self) -> dict[str, Any]:
+        """Pause the learning, do exactly one update and return its story."""
+        self.control("pause")
+        recorder, show = self._recorder, self._show
+
+        def tell(trainer: Trainer) -> dict[str, Any]:
+            story, update = tell_story(trainer)
+            self._publish(recorder, update)
+            show.learn(trainer.knowledge(), update.number)
+            return story
+
+        return self.ask(tell)
 
     def ask(self, question: Callable[[Trainer], Any]) -> Any:
         """Let the training thread answer a question about its model and return the answer."""
@@ -156,18 +190,20 @@ class LiveSession:
             raise SessionError("The training is busy. Try again in a moment.") from None
 
     def end(self) -> None:
-        """Stop the training thread and wait for it."""
+        """Stop the training and the show, and wait for both."""
         self._stop.set()
+        if self._show:
+            self._show.end()
         if self._thread:
             self._thread.join()
             self._thread = None
 
     # ---- The training thread ----
 
-    def _run(self, trainer: Trainer, recorder: RunRecorder) -> None:
+    def _run(self, trainer: Trainer, recorder: RunRecorder, show: LiveShow) -> None:
         try:
             self._publish_test(recorder, trainer.first_test())
-            self._loop(trainer, recorder)
+            self._loop(trainer, recorder, show)
         except FloatingPointError as error:  # exploded numbers are a lesson, not a bug
             self._set_state("failed", str(error))
         except Exception:
@@ -176,30 +212,24 @@ class LiveSession:
         finally:
             self._refuse_wishes()
 
-    def _loop(self, trainer: Trainer, recorder: RunRecorder) -> None:
-        film = Film(cars=96 if len(trainer.level.tracks) > 1 else 48, max_frames=120)
-        trainer.approach.race.film = film
-        last_film = 0.0
+    def _loop(self, trainer: Trainer, recorder: RunRecorder, show: LiveShow) -> None:
+        next_update = last_knowledge = 0.0
         while not self._stop.is_set():
-            self._answer_wishes(trainer)
-            if self._state == "paused":
-                continue
-            single = self._is_single_step
-            # A single step always ends with a test drive, otherwise there would be nothing new to see.
-            update = trainer.advance(always_test=single)
-            self._publish(recorder, update)
-
             now = time.monotonic()
-            if film.frames and (now - last_film >= FILM_PAUSE or single):
-                last_film = now
-                self._send("film", frames=film.develop(), update=update.number)
-            elif len(film.frames) >= film.max_frames:
-                film.develop()  # nobody will see these, make room for newer ones
+            if self._state == "paused" or now < next_update:
+                self._answer_wishes(trainer, wait=0.05 if self._state == "paused" else min(0.05, next_update - now))
+                continue
+            self._answer_wishes(trainer, wait=0.0)
+            next_update = time.monotonic() + PACES[self._pace]
+            is_watchable = self._pace != "max" and trainer.updates < CLOSE_TESTS
+            self._publish(recorder, trainer.advance(always_test=is_watchable))
 
-            if trainer.updates >= self._updates_wanted and self._state == "running":
-                self._set_state("paused", "" if single else "Paused by itself. Press Resume to train longer.")
-            if self._delay:
-                self._stop.wait(self._delay)
+            is_done = trainer.updates >= self._updates_wanted
+            if is_done or time.monotonic() - last_knowledge >= KNOWLEDGE_PAUSE:
+                last_knowledge = time.monotonic()
+                show.learn(trainer.knowledge(), trainer.updates)
+            if is_done and self._state == "running":
+                self._set_state("paused", "Learning paused by itself after many updates. Resume to go on.")
 
     def _publish(self, recorder: RunRecorder, update: Update) -> None:
         with self._lock:
@@ -215,15 +245,14 @@ class LiveSession:
             self._replays = replays
             self._send_locked("evaluation", evaluation=recorder.evaluations[-1], replays=replays, hints=self._hints())
 
-    def _answer_wishes(self, trainer: Trainer) -> None:
-        """Answer everything on the list. While paused, wait a moment for something to arrive."""
-        wait = 0.05 if self._state == "paused" else None
+    def _answer_wishes(self, trainer: Trainer, wait: float) -> None:
+        """Answer everything on the list. If it is empty, wait up to `wait` seconds for something to arrive."""
         while True:
             try:
-                question, answer = self._wishes.get(block=wait is not None, timeout=wait)
+                question, answer = self._wishes.get(block=wait > 0, timeout=wait or None)
             except queue.Empty:
                 return
-            wait = None
+            wait = 0.0
             if not answer.set_running_or_notify_cancel():
                 continue
             try:

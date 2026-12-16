@@ -72,5 +72,9 @@ name = "Episode"
 text = "One attempt, from the start to a crash or the time limit."
 
 [[term]]
+name = "Update"
+text = "One round of learning: gather experience, judge it, change the model a little."
+
+[[term]]
 name = "Simulated steps"
 text = "Decisions made by all cars together. The fair measure when comparing approaches, because it does not depend on your computer."

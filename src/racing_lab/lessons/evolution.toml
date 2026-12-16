@@ -19,3 +19,8 @@ experiments = [
   "Lower mutation to 0.01. Diversity collapses and progress stops.",
   "Compare it with PPO by simulated steps. How much more experience does it need for its first full lap?",
 ]
+
+[story]
+drive = "A whole generation drives. Every car has its own network, so every car behaves differently."
+judge = "Blue cars scored well enough for the elite. Red ones did not."
+change = "The elite stays. All others are replaced by slightly changed copies of it."

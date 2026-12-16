@@ -5,8 +5,7 @@ import { colour, el, percent } from "./dom.js";
 const GROUP_COLOURS = ["--series-1", "--series-2", "--series-3"];
 
 function scatter(points, group, outlines = []) {
-  const canvas = el("canvas", { role: "img" });
-  canvas.style.height = "230px";
+  const canvas = el("canvas", { class: "scatter", role: "img" });
   // The canvas has no size before it is on the page.
   requestAnimationFrame(() => {
     const ratio = window.devicePixelRatio || 1;
@@ -21,7 +20,7 @@ function scatter(points, group, outlines = []) {
     const scale = Math.min((width - 16) / (right - left || 1), (height - 16) / (high - low || 1));
     const x = (v) => width / 2 + (v - (left + right) / 2) * scale;
     const y = (v) => height / 2 - (v - (low + high) / 2) * scale;
-    pen.strokeStyle = colour("--road-edge");
+    pen.strokeStyle = colour("--ink-soft");
     for (const outline of outlines) {
       pen.beginPath();
       outline.forEach((p) => pen.lineTo(x(p[0]), y(p[1])));
@@ -44,12 +43,12 @@ export function situationsView(data, level) {
   const kept = percent(data.explained[0] + data.explained[1]);
   return el(
     "div",
-    { class: "two" },
+    { class: "stack" },
     el("div", {}, el("h3", {}, "Similar moments lie close together"), scatter(data.points, data.group)),
     el("div", {}, el("h3", {}, "The same moments on the track"), scatter(data.positions, data.group, [track.left, track.right])),
     el(
       "div",
-      { class: "table-wrap whole-row" },
+      { class: "table-wrap" },
       el(
         "table",
         {},

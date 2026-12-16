@@ -1,8 +1,22 @@
-/* Draws a track from above: road, obstacles, decision map, cars, sensor rays. Knows nothing about training. */
+/* Draws a track from above into a container. Two layers: the road is painted rarely, the cars on every frame. */
 
-import { colour } from "./dom.js";
+import { el } from "./dom.js";
 
-const MARGIN = 3; // metres around the track
+const ROLES = [
+  "road", "road-edge", "kerb", "car", "car-followed", "on-road", "wreck", "ink", "ink-soft",
+  "map-low", "map-middle", "map-high", "map-faint", "map-strong", "series-1", "series-2", "series-3",
+];
+const KERB_RADIUS = 20; // metres; tighter bends get a red and white kerb
+
+/* Reading CSS variables is slow, so the colours are read once and again when the colour scheme changes. */
+export const palette = {};
+const readPalette = () => {
+  const style = getComputedStyle(document.documentElement);
+  for (const role of ROLES) palette[role] = style.getPropertyValue(`--${role}`).trim();
+};
+readPalette();
+const darkMode = matchMedia("(prefers-color-scheme: dark)");
+darkMode.addEventListener("change", readPalette);
 
 /** Mix two "#rrggbb" colours. share 0 gives the first one, 1 the second one. */
 function mix(from, to, share) {
@@ -11,96 +25,205 @@ function mix(from, to, share) {
   return `rgb(${mixed.join(" ")})`;
 }
 
-/** Colour for a value from -1 to 1: one hue per direction, neutral in the middle. */
-export function diverging(value) {
-  const end = colour(value < 0 ? "--diverging-low" : "--diverging-high");
-  return mix(colour("--diverging-middle"), end, Math.min(1, Math.abs(value)));
+/** Colour on asphalt for a value from -1 to 1: one hue per direction, neutral in the middle. */
+export function twoSided(value) {
+  return mix(palette["map-middle"], palette[value < 0 ? "map-low" : "map-high"], Math.min(1, Math.abs(value)));
 }
 
-/** Colour for a value from 0 to 1: one hue, faint to strong. */
-export function sequential(value) {
-  return mix(colour("--sequential-low"), colour("--sequential-high"), Math.min(1, Math.max(0, value)));
+/** Colour on asphalt for a value from 0 to 1: one hue, faint to strong. */
+export function amount(value) {
+  return mix(palette["map-faint"], palette["map-strong"], Math.min(1, Math.max(0, value)));
+}
+
+/** A round closed line through all points: curves from middle to middle, with the points as handles. */
+function smooth(points) {
+  const path = new Path2D();
+  const middle = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  path.moveTo(...middle(points.at(-1), points[0]));
+  points.forEach((point, i) => path.quadraticCurveTo(...point, ...middle(point, points[(i + 1) % points.length])));
+  path.closePath();
+  return path;
 }
 
 export class TrackView {
-  constructor(canvas, { carRadius, obstacleRadius }) {
-    this.canvas = canvas;
-    this.pen = canvas.getContext("2d");
+  /** `space` is the free room in pixels around the track: [top, right, bottom, left]. */
+  constructor(box, { carRadius, obstacleRadius }, space = [24, 24, 24, 24]) {
+    this.box = box;
+    this.space = space;
     this.carRadius = carRadius;
     this.obstacleRadius = obstacleRadius;
     this.track = null;
-    new ResizeObserver(() => this.#resize()).observe(canvas);
+    this.map = null;
+    this.ground = el("canvas", { "aria-hidden": "true" });
+    this.canvas = el("canvas", { role: "img", "aria-label": "Cars on the track" });
+    this.pen = this.canvas.getContext("2d");
+    box.replaceChildren(this.ground, this.canvas);
+    new ResizeObserver(() => this.#resize()).observe(box);
+    darkMode.addEventListener("change", () => this.#paintGround());
   }
 
   show(track, obstacles) {
     this.track = track;
     this.obstacles = obstacles;
+    this.map = null;
+    this.outline = { left: smooth(track.left), right: smooth(track.right) };
+    this.#resize();
+  }
+
+  /** Paint values onto the road, or remove them with null. `lanes` values per station, from right to left. */
+  colourRoad(values, lanes = 0, paint = null) {
+    this.map = values && { values, lanes, paint };
+    this.#paintGround();
+  }
+
+  /** Change the free room around the track, for example when a box opens below it. */
+  setSpace(space) {
+    this.space = space;
     this.#resize();
   }
 
   #resize() {
     const ratio = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(this.canvas.clientWidth * ratio);
-    this.canvas.height = Math.round(this.canvas.clientHeight * ratio);
-    if (!this.track) return;
+    const [width, height] = [this.box.clientWidth, this.box.clientHeight];
+    for (const canvas of [this.ground, this.canvas]) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
+    if (!this.track || !width) return;
     const points = [...this.track.left, ...this.track.right];
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
-    const [left, right] = [Math.min(...xs) - MARGIN, Math.max(...xs) + MARGIN];
-    const [bottom, top] = [Math.min(...ys) - MARGIN, Math.max(...ys) + MARGIN];
-    this.scale = Math.min(this.canvas.width / (right - left), this.canvas.height / (top - bottom));
-    this.middle = [(left + right) / 2, (bottom + top) / 2];
+    const [left, right, bottom, top] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const [above, beside, below, before] = this.space;
+    const scale = Math.max(
+      1,
+      Math.min((width - before - beside) / (right - left), (height - above - below) / (top - bottom)),
+    );
+    this.zoom = scale * ratio;
+    const x = (before + (width - before - beside) / 2) * ratio - ((left + right) / 2) * this.zoom;
+    const y = (above + (height - above - below) / 2) * ratio + ((bottom + top) / 2) * this.zoom;
+    // After this, everything is drawn in metres with y pointing up.
+    this.transform = [this.zoom, 0, 0, -this.zoom, x, y];
+    this.#paintGround();
   }
 
-  /** Clear the picture and draw the road. `seconds` is the race clock that moves the obstacles. */
+  /** Which spot of the world, in metres, is under the mouse? */
+  locate(event) {
+    const ratio = window.devicePixelRatio || 1;
+    const box = this.canvas.getBoundingClientRect();
+    const [, , , , x, y] = this.transform;
+    return [((event.clientX - box.left) * ratio - x) / this.zoom, -((event.clientY - box.top) * ratio - y) / this.zoom];
+  }
+
+  #paintGround() {
+    if (!this.transform) return;
+    const pen = this.ground.getContext("2d");
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.clearRect(0, 0, this.ground.width, this.ground.height);
+    pen.setTransform(...this.transform);
+    const { left, right } = this.outline;
+    const road = new Path2D(left);
+    road.addPath(right);
+    pen.fillStyle = palette.road;
+    pen.fill(road, "evenodd");
+    if (this.map) this.#paintMap(pen);
+    pen.strokeStyle = palette["road-edge"];
+    pen.lineWidth = 0.35;
+    pen.stroke(left);
+    pen.stroke(right);
+    this.#paintKerbs(pen);
+    this.#paintStartLine(pen);
+  }
+
+  #paintMap(pen) {
+    const { values, lanes, paint } = this.map;
+    const { left, right } = this.track;
+    const spot = (station, share) => {
+      const [l, r] = [left[station % left.length], right[station % right.length]];
+      return [r[0] + (l[0] - r[0]) * share, r[1] + (l[1] - r[1]) * share];
+    };
+    // Fields between the measured spots get values in between, so the colours flow instead of forming blocks.
+    const at = (station, lane) => {
+      const row = Math.floor(lane);
+      const share = lane - row;
+      const value = (r) => values[(station % left.length) * lanes + Math.min(lanes - 1, r)];
+      return value(row) * (1 - share) + value(row + 1) * share;
+    };
+    const fields = lanes * 4;
+    for (let station = 0; station < left.length; station++) {
+      for (let field = 0; field < fields; field++) {
+        const [low, high] = [field / fields, (field + 1) / fields];
+        const lane = ((field + 0.5) / fields) * (lanes - 1);
+        const next = (station + 1) % left.length;
+        const ends = [at(station, lane), at(next, lane)].map(paint);
+        const [from, to] = [spot(station, (low + high) / 2), spot(next, (low + high) / 2)];
+        const flow = pen.createLinearGradient(...from, ...to);
+        flow.addColorStop(0, ends[0]);
+        flow.addColorStop(1, ends[1]);
+        pen.beginPath();
+        pen.moveTo(...spot(station, low));
+        pen.lineTo(...spot(station + 1, low));
+        pen.lineTo(...spot(station + 1, high));
+        pen.lineTo(...spot(station, high));
+        pen.closePath();
+        pen.fillStyle = pen.strokeStyle = flow;
+        pen.lineWidth = 0.08; // closes the hairline gaps between the fields
+        pen.fill();
+        pen.stroke();
+      }
+    }
+  }
+
+  /** Red and white stones on the inside of tight bends. */
+  #paintKerbs(pen) {
+    const { centre, left, right } = this.track;
+    const count = centre.length;
+    const direction = (i) => {
+      const [a, b] = [centre[i % count], centre[(i + 1) % count]];
+      return [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.hypot(b[0] - a[0], b[1] - a[1])];
+    };
+    pen.lineWidth = 0.9;
+    for (let i = 0; i < count; i++) {
+      const [before] = direction(i + count - 1);
+      const [after, length] = direction(i);
+      const turn = Math.atan2(Math.sin(after - before), Math.cos(after - before));
+      if (Math.abs(turn) < length / KERB_RADIUS) continue;
+      const side = turn > 0 ? left : right;
+      const [from, to] = [side[i], side[(i + 1) % count]];
+      const half = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+      for (const [a, b, role] of [[from, half, "kerb"], [half, to, "on-road"]]) {
+        pen.beginPath();
+        pen.moveTo(...a);
+        pen.lineTo(...b);
+        pen.strokeStyle = palette[role];
+        pen.stroke();
+      }
+    }
+  }
+
+  #paintStartLine(pen) {
+    const [a, b] = [this.track.left[0], this.track.right[0]];
+    pen.beginPath();
+    pen.moveTo(...a);
+    pen.lineTo(...b);
+    pen.strokeStyle = palette["on-road"];
+    pen.lineWidth = 1;
+    pen.stroke();
+  }
+
+  /** Clear the car layer. `seconds` is the race clock that moves the obstacles. Returns false if not ready. */
   begin(seconds = 0) {
-    const { pen, canvas, scale } = this;
+    if (!this.transform) return false;
+    const { pen, canvas } = this;
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, canvas.width, canvas.height);
-    // From here on everything is in metres, with y pointing up.
-    const [x, y] = this.middle;
-    pen.setTransform(scale, 0, 0, -scale, canvas.width / 2 - x * scale, canvas.height / 2 + y * scale);
-    this.#road();
-    this.seconds = seconds;
-  }
-
-  #path(points) {
-    points.forEach(([x, y], i) => (i ? this.pen.lineTo(x, y) : this.pen.moveTo(x, y)));
-    this.pen.closePath();
-  }
-
-  #road() {
-    const { pen, track } = this;
-    pen.beginPath();
-    this.#path(track.left);
-    this.#path(track.right);
-    pen.fillStyle = colour("--road");
-    pen.fill("evenodd");
-    pen.strokeStyle = colour("--road-edge");
-    pen.lineWidth = 0.35;
-    pen.stroke();
-    pen.beginPath();
-    pen.moveTo(...track.left[0]);
-    pen.lineTo(...track.right[0]);
-    pen.strokeStyle = colour("--ink");
-    pen.lineWidth = 0.8;
-    pen.stroke();
-  }
-
-  obstaclesNow() {
-    return this.obstacles.map(({ base, normal, side, sway, period }) => {
-      const offset = side + sway * Math.sin((this.seconds * 2 * Math.PI) / period);
-      return [base[0] + offset * normal[0], base[1] + offset * normal[1]];
-    });
-  }
-
-  drawObstacles() {
-    for (const [x, y] of this.obstaclesNow()) this.dot(x, y, this.obstacleRadius, colour("--ink-soft"));
-  }
-
-  /** One coloured spot per position. */
-  drawSpots(positions, paint, radius = 0.75) {
-    positions.forEach(([x, y], i) => this.dot(x, y, radius, paint(i)));
+    pen.setTransform(...this.transform);
+    for (const { base, normal, side, sway, period } of this.obstacles) {
+      const offset = side + sway * Math.sin((seconds * 2 * Math.PI) / period);
+      this.dot(base[0] + offset * normal[0], base[1] + offset * normal[1], this.obstacleRadius, palette.kerb);
+      this.dot(base[0] + offset * normal[0], base[1] + offset * normal[1], this.obstacleRadius * 0.5, palette["on-road"]);
+    }
+    return true;
   }
 
   dot(x, y, radius, fill) {
@@ -110,66 +233,91 @@ export class TrackView {
     this.pen.fill();
   }
 
-  drawCar([x, y, heading], { fill, faint = false, crashed = false, label = "" }) {
+  /** A small racing car seen from above. */
+  car([x, y, heading], fill, { opacity = 1, label = "" } = {}) {
     const { pen } = this;
-    const size = this.carRadius * 1.5;
+    const r = this.carRadius;
     pen.save();
-    pen.globalAlpha = faint ? 0.45 : 1;
+    pen.globalAlpha = opacity;
     pen.translate(x, y);
-    if (crashed) {
-      pen.strokeStyle = colour("--critical");
-      pen.lineWidth = 0.7;
-      pen.beginPath();
-      for (const s of [-1, 1]) {
-        pen.moveTo(-size * 0.7, -s * size * 0.7);
-        pen.lineTo(size * 0.7, s * size * 0.7);
-      }
-      pen.stroke();
-    } else {
-      pen.save();
-      pen.rotate(heading);
-      pen.beginPath();
-      pen.moveTo(size * 1.25, 0);
-      pen.lineTo(-size * 0.85, size * 0.75);
-      pen.lineTo(-size * 0.5, 0);
-      pen.lineTo(-size * 0.85, -size * 0.75);
-      pen.closePath();
-      pen.fillStyle = fill;
-      pen.fill();
-      pen.strokeStyle = colour("--surface");
-      pen.lineWidth = 0.3;
-      pen.stroke();
-      pen.restore();
+    pen.save();
+    pen.rotate(heading);
+    pen.fillStyle = "#16191c";
+    for (const wheel of [-1.15, 0.65]) {
+      pen.fillRect(wheel * r, -r, 0.65 * r, 0.4 * r);
+      pen.fillRect(wheel * r, 0.6 * r, 0.65 * r, 0.4 * r);
     }
-    if (label) {
-      pen.scale(1, -1); // text would be upside down otherwise
-      pen.fillStyle = colour("--ink");
-      pen.font = "600 3.4px system-ui";
-      pen.fillText(label, size * 1.4, -size);
-    }
+    pen.beginPath();
+    pen.roundRect(-1.5 * r, -0.62 * r, 3.2 * r, 1.24 * r, [0.3 * r, 0.6 * r, 0.6 * r, 0.3 * r]);
+    pen.fillStyle = fill;
+    pen.fill();
+    pen.beginPath();
+    pen.ellipse(-0.1 * r, 0, 0.5 * r, 0.34 * r, 0, 0, 2 * Math.PI);
+    pen.fillStyle = "#16191c";
+    pen.fill();
+    pen.restore();
+    if (label) this.#write(label, 1.8 * r, 1.4 * r);
     pen.restore();
   }
 
-  /** The line a car has driven so far. */
-  drawTrail(points, stroke) {
-    if (points.length < 2) return;
-    this.pen.beginPath();
-    points.forEach(([x, y], i) => (i ? this.pen.lineTo(x, y) : this.pen.moveTo(x, y)));
-    this.pen.strokeStyle = stroke;
-    this.pen.lineWidth = 0.5;
-    this.pen.stroke();
+  #write(text, x, y) {
+    const { pen } = this;
+    pen.scale(1, -1); // y points up here, so text would be upside down
+    pen.font = "700 3px system-ui";
+    pen.lineWidth = 0.7;
+    pen.lineJoin = "round";
+    pen.strokeStyle = palette.road;
+    pen.strokeText(text, x, -y);
+    pen.fillStyle = palette["on-road"];
+    pen.fillText(text, x, -y);
   }
 
-  /** Sensor rays with their measured length in metres. */
-  drawRays([x, y, heading], angles, distances) {
-    this.pen.strokeStyle = colour("--series-1");
-    this.pen.lineWidth = 0.22;
-    this.pen.beginPath();
+  /** A short text next to a spot on the track. */
+  note(text, x, y, opacity = 1) {
+    this.pen.save();
+    this.pen.globalAlpha = opacity;
+    this.pen.translate(x, y);
+    this.#write(text, 2, 2);
+    this.pen.restore();
+  }
+
+  cross(x, y, size, opacity) {
+    const { pen } = this;
+    pen.save();
+    pen.globalAlpha = opacity;
+    pen.strokeStyle = palette.wreck;
+    pen.lineWidth = size / 3;
+    pen.lineCap = "round";
+    pen.beginPath();
+    pen.moveTo(x - size, y - size);
+    pen.lineTo(x + size, y + size);
+    pen.moveTo(x - size, y + size);
+    pen.lineTo(x + size, y - size);
+    pen.stroke();
+    pen.restore();
+  }
+
+  line(points, stroke, { width = 0.5, opacity = 1 } = {}) {
+    if (points.length < 2) return;
+    const { pen } = this;
+    pen.save();
+    pen.globalAlpha = opacity;
+    pen.beginPath();
+    points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
+    pen.strokeStyle = stroke;
+    pen.lineWidth = width;
+    pen.lineCap = "round";
+    pen.stroke();
+    pen.restore();
+  }
+
+  /** The distance sensors of one car: thin beams that end in a dot where they hit something. */
+  beams([x, y, heading], angles, distances, range) {
     angles.forEach((angle, i) => {
       const direction = heading + (angle * Math.PI) / 180;
-      this.pen.moveTo(x, y);
-      this.pen.lineTo(x + distances[i] * Math.cos(direction), y + distances[i] * Math.sin(direction));
+      const end = [x + distances[i] * Math.cos(direction), y + distances[i] * Math.sin(direction)];
+      this.line([[x, y], end], palette["car-followed"], { width: 0.14, opacity: 0.6 });
+      if (distances[i] < range) this.dot(...end, 0.4, palette["car-followed"]);
     });
-    this.pen.stroke();
   }
 }

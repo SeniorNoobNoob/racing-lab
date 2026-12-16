@@ -124,7 +124,7 @@ class NetworkImitator(Imitator):
         layers[-1] = [steering, throttle]
         return Inspection(
             action=(steering, throttle),
-            explanation=["All of this is plain NumPy. Open the code tab to see how the weights are found."],
+            explanation=["All of this is plain NumPy. Open the Code panel to see how the weights are found."],
             layers=layers,
             weights=[weights.T.tolist() for weights in self.network.weights],
         )

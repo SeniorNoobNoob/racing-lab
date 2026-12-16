@@ -20,3 +20,8 @@ experiments = [
   "Level 1, final exploration 0 and exploration phase 5. It finds a way round and sticks with it, at less than half the speed.",
   "Watch \"Table filled\". More than half of all situations never come up, but the table has to keep a row for each.",
 ]
+
+[story]
+drive = "The cars usually take the best known action and sometimes a random one, to discover something new."
+judge = "Blue: this turned out better than the table expected. Red: worse."
+change = "Each visited cell of the table moves a bit towards what really happened."

@@ -62,6 +62,7 @@ class Imitator(Approach):
         self.shown = np.zeros((0, 2), dtype=np.float32)  # the answers: what the instructor did
         self.validation_seen, self.validation_shown = self.seen, self.shown
         self.updates = 0
+        self._wants_lesson = False
 
     @abstractmethod
     def fit(self) -> None:
@@ -71,13 +72,20 @@ class Imitator(Approach):
     def predict(self, seen: np.ndarray) -> np.ndarray:
         """The model's steering and throttle for each row of sensor values."""
 
+    def prepare_story(self) -> None:
+        """Take a lesson in the next update, so that there is something to see."""
+        self._wants_lesson = True
+
     def _lesson(self, student_drives: bool) -> None:
         """Drive for a few seconds and write down the instructor's answer to every situation."""
         validation = (torch.arange(self.race.cars) % VALIDATION_SHARE == 0).numpy()
+        agreements = []
         for _ in range(LESSON_STEPS):
             observations = self.race.observe()
             answer = demonstrate(self.race)
-            result = self.race.step(self.act(observations) if student_drives else answer)
+            guess = self.act(observations)
+            result = self.race.step(guess if student_drives else answer)
+            agreements.append(0.5 - (guess - answer).abs().amax(1))  # 0.5 = same answer, below 0 = far off
             self.race.restart(result.ended)
             seen, shown = observations.cpu().numpy(), answer.cpu().numpy()
             # Split by car, not by row: neighbouring moments of one car are nearly the same, so a random
@@ -86,6 +94,7 @@ class Imitator(Approach):
             self.shown = np.concatenate((self.shown, shown[~validation]))[-MAX_EXAMPLES:]
             self.validation_seen = np.concatenate((self.validation_seen, seen[validation]))[-MAX_EXAMPLES:]
             self.validation_shown = np.concatenate((self.validation_shown, shown[validation]))[-MAX_EXAMPLES:]
+        self.judgement = torch.stack(agreements)
         self.steps_driven += LESSON_STEPS * self.race.cars
 
     def _error(self, seen: np.ndarray, shown: np.ndarray) -> float:
@@ -97,8 +106,9 @@ class Imitator(Approach):
         """Take a lesson if one is due, then improve the model."""
         if self.updates == 0:
             self._lesson(student_drives=False)
-        elif self.updates % self.lesson_every == 0:
+        elif self._wants_lesson or self.updates % self.lesson_every == 0:
             self._lesson(student_drives=self.corrections)
+        self._wants_lesson = False
         self.fit()
         self.updates += 1
         return {

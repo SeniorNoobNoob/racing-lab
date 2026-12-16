@@ -20,3 +20,8 @@ experiments = [
   "Set the target follow rate to 1. Without the slow copy, the average Q climbs to about twice the usual value.",
   "Level 3: keep training after the first full lap. The curve drops again and again. Compare that with PPO.",
 ]
+
+[story]
+drive = "The cars usually take the best known action and sometimes a random one, to discover something new."
+judge = "Blue: this turned out better than the network expected. Red: worse."
+change = "The network trains on random memories, old and new, so that its expectations fit better."

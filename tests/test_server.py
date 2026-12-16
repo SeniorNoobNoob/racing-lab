@@ -70,6 +70,8 @@ def test_training_can_be_started_and_questioned(port):
     assert status == 200
     assert len(inspection["layers"]) == 4
     assert request(port, "POST", "/api/policy-map", {"speed": 5}, LOCAL)[0] == 200
+    assert request(port, "POST", "/api/explain", {}, LOCAL)[0] == 200
+    assert request(port, "POST", "/api/track", {"track": 0, "unseen": False}, LOCAL)[0] == 200
     status, levels, _ = request(port, "POST", "/api/all-levels", {}, LOCAL)
     assert [row["level"] for row in levels] == [1, 2, 3, 4, 5, 6]
 
@@ -84,6 +86,9 @@ def test_training_can_be_started_and_questioned(port):
         ("/api/start", {"text": "x" * 70_000}, LOCAL, 413),
         ("/api/inspect", {"observation": [5]}, LOCAL, 400),
         ("/api/control", {"action": "pause"}, LOCAL, 409),
+        ("/api/explain", {}, LOCAL, 409),
+        ("/api/pace", {"pace": "warp"}, LOCAL, 409),
+        ("/api/track", {"track": "first"}, LOCAL, 400),
         ("/api/nothing", {}, LOCAL, 404),
     ],
 )

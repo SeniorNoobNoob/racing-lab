@@ -7,6 +7,7 @@ from typing import Any
 
 __all__ = ["Hint", "advise"]
 
+PATIENCE = 30  # updates before standing still counts as a problem and not as a beginning
 WINDOW = 10  # updates that are averaged, because single updates are noisy
 
 
@@ -31,7 +32,7 @@ def _about_driving(evaluations: list[dict[str, Any]]) -> list[Hint]:
     hints = []
     if last["update"] == 0:
         return [Hint("info", "Untrained", "This is the driver before it has learned anything.")]
-    if known["progress"] < 0.05 and known["crashed"] < 0.5:
+    if known["progress"] < 0.05 and known["crashed"] < 0.5 and last["update"] >= PATIENCE:
         hints.append(
             Hint("warning", "Parked", "The cars barely move and do not crash. Does the reward really ask for driving?")
         )

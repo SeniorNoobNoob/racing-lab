@@ -6,7 +6,8 @@ Watch ten different approaches learn the same racing task, and look inside while
 
 A car sees nine distances and its own speed. It has to get round a track quickly without hitting anything. How it learns that is up to you: copy an instructor, evolve, or learn by trial and error.
 
-- **Watch:** training cars live, recorded test drives from any moment of the training, the decision for every spot on the road.
+- **Watch:** twelve cars drive without a break and get better while you look. Drag the learning curve to see how they drove earlier.
+- **Explain one update:** walks through a real update in three steps: drive, judge, change.
 - **Look inside:** neurons, weights, Q-values, tree questions or nearest memories behind the current decision.
 - **Understand:** every approach has a lesson, every setting and curve has an explanation, and the real code is one click away. A coach says in words what the numbers mean.
 - **Compare:** saved runs race each other as ghosts.
@@ -24,6 +25,15 @@ uv run racing-lab exam RUN_ID                        # drive a saved model on al
 ```
 
 Runs are saved in `runs/`. Everything stays on this computer.
+
+## In the app
+
+1. Choose who learns and which track: *Teach PPO to drive Curves*. Press **Start**.
+2. Watch the cars leave the start line. Red crosses show where others crashed before.
+3. Press **Explain one update** to see how the driver learns from its drives.
+4. Open **Lesson**, **Brain**, **Numbers**, **Tests** or **Code** for more. Click a car to follow it.
+
+The learning speed starts calm so that you can follow. At full speed most drivers are trained within seconds.
 
 ## New to training? Read in this order
 
@@ -46,7 +56,7 @@ src/racing_lab/
   world/        tracks, car physics, sensors, rewards, levels, instructor. Nothing learns here.
   approaches/   rules, evolution, Q-table, DQN, REINFORCE, PPO: one file each
   imitation/    linear regression, nearest neighbours, random forest, neural network by hand
-  training/     training loop, test drives, saved runs, coach, live session
+  training/     training loop, test drives, saved runs, coach, live show, story of one update
   analysis/     decision map, k-means and PCA
   lessons/      all texts of the app (TOML)
   server/       HTTP only

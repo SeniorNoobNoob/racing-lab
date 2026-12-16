@@ -95,6 +95,7 @@ class Approach(ABC):
     def __init__(self, workshop: Workshop):
         self.device = workshop.device
         self.random = torch.Generator(workshop.device).manual_seed(workshop.seed)
+        self.judgement: Tensor | None = None  # [steps, cars]: how good each decision of the last update was
         self.steps_driven = 0  # total simulated steps used so far, the fair way to compare approaches
 
     @abstractmethod
@@ -104,6 +105,9 @@ class Approach(ABC):
     @abstractmethod
     def act(self, observations: Tensor) -> Tensor:
         """The best known steering and throttle for each observation, without any random exploration."""
+
+    def prepare_story(self) -> None:  # noqa: B027 (most approaches have nothing to prepare)
+        """Called before an update that is going to be explained. Such an update should include driving."""
 
     def values(self, observations: Tensor) -> Tensor | None:
         """Expected future reward for each observation, or None if the approach does not estimate it."""

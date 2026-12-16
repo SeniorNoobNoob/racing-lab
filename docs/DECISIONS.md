@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-16
 
+**The live view is a separate show.** The first version played short clips of the real training. They froze at the end and continued somewhere else, because training is far ahead by then. Measured in Firefox after the change: 60 new pictures per second, never more than 19 ms without movement, also at full learning speed.
+
+**Calm learning speed by default.** At most one update every 0.6 s. At full speed PPO masters the curves in about three seconds, and there is nothing to watch.
+
+**Track first, details on request.** One screen with one sentence to choose, one curve and few buttons. Everything else opens in the side panel.
+
 **One simulator in PyTorch.** Circle Dot had the physics twice, for training and for evaluation, and a test to keep them equal. One copy is easier to follow and runs on CPU and GPU.
 
 **PyTorch and NumPy are the only dependencies** (approved by the owner). PyTorch is used for gradients and the optimizer. All algorithms are written out, and `imitation/network.py` does even the gradients by hand.

@@ -115,6 +115,7 @@ class QTable(Approach):
     def train_step(self) -> dict[str, float]:
         """Drive for a while and correct the table after every single step."""
         surprise = reward = 0.0
+        errors = []
         row = self.row(self.race.observe())
         for _ in range(ROLLOUT):
             action = self.choose(row)
@@ -126,10 +127,12 @@ class QTable(Approach):
             error = result.reward + self.discount * future - self.table[row, action]
             self._correct(row, action, error)
 
+            errors.append(error)
             surprise += float(error.abs().mean())
             reward += float(result.reward.mean())
             self.race.restart(result.ended)
             row = self.row(self.race.observe()) if result.ended.any() else next_row
+        self.judgement = torch.stack(errors)
         self.updates += 1
         self.steps_driven += ROLLOUT * self.race.cars
         return {

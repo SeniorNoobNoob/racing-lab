@@ -135,6 +135,7 @@ class Ppo(Approach):
         )
         last_value = self._expect(self.race.observe())
         advantage = advantages(rewards, values, ended, last_value, self.discount, self.trust)
+        self.judgement = advantage
         return Rollout(
             observations=observations.flatten(0, 1),
             raw_actions=raw.flatten(0, 1),

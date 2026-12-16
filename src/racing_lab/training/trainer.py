@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 
 import torch
+from torch import Tensor
 
 from racing_lab.approaches.base import Approach, Workshop
 from racing_lab.registry import APPROACHES
@@ -63,6 +64,10 @@ class Trainer:
     def first_test(self) -> Evaluation:
         """Test drive before any training, the starting point of every learning curve."""
         return evaluate(self.approach, self.level)
+
+    def knowledge(self) -> dict[str, Tensor]:
+        """A copy of everything learned so far that later updates do not touch."""
+        return {name: value.detach().cpu().clone() for name, value in self.approach.export_state().items()}
 
     def advance(self, always_test: bool = False) -> Update:
         """Do one update. Every few updates, or if asked to, a test drive follows."""

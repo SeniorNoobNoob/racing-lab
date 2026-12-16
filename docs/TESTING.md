@@ -4,17 +4,18 @@
 
 ## By hand, after changes to the page
 
-Last done 2026-12-16 with headless Chromium, 1600 × 1000, light and dark.
+Last done 2026-12-16 in Firefox (headless), light and dark, 1600, 1440 and 420 pixels wide.
 
-- [ ] Start PPO on level 2: cars move, curves grow, the coach says something.
-- [ ] Test drive: rays end at the walls, the slider shows older drives.
-- [ ] Decision: bars and network move along with the car.
-- [ ] Colour the road by steering, throttle, expected reward.
-- [ ] Pause, One update (counter goes up by one), Resume.
-- [ ] Test on all levels and Find situations show results.
+- [ ] Start PPO on Curves: cars leave the start line one by one, the picture never stops.
+- [ ] Pause learning: the cars go on, the update number stays.
+- [ ] Explain one update: drive, judge, change, next update, back to live.
+- [ ] Drag the learning curve: older test drives and their headline, then back to live.
+- [ ] Brain: beams and network follow the orange car, the road can be coloured, another car can be clicked.
+- [ ] Numbers, Tests, Code, Lesson open and close.
+- [ ] Level 6: switch between training and unseen tracks.
 - [ ] Compare: two runs of the same level race, different levels are refused.
 
 ## Not tested
 
 - A real SageMaker job and training on a GPU.
-- Firefox, Safari and phones.
+- Safari and real phones.

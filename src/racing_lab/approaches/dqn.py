@@ -109,17 +109,21 @@ class Dqn(Approach):
         return 1.0 + progress * (self.final_exploration - 1.0)
 
     @torch.no_grad()
-    def _drive(self) -> Tensor:
-        """One step with every car. Goes into the memory and returns the rewards."""
+    def _drive(self) -> tuple[Tensor, Tensor]:
+        """One step with every car. Goes into the memory. Returns the rewards and how surprising they were."""
         observations = self.race.observe()
-        best = self.network(observations).argmax(1)
+        q = self.network(observations)
+        best = q.argmax(1)
         anything = torch.randint(len(self.actions), best.shape, generator=self.random, device=self.device)
         explore = torch.rand(best.shape, generator=self.random, device=self.device) < self.exploration
         action = torch.where(explore, anything, best)
         result = self.race.step(self.actions[action])
-        self.memory.add(observations, action, result.reward, self.race.observe(), result.crashed)
+        next_observations = self.race.observe()
+        self.memory.add(observations, action, result.reward, next_observations, result.crashed)
         self.race.restart(result.ended)
-        return result.reward
+        future = self.target(next_observations).amax(1) * ~result.crashed
+        surprise = result.reward + self.discount * future - q[self.race.rows, action]
+        return result.reward, surprise
 
     def _learn(self) -> tuple[Tensor, Tensor]:
         """One gradient step on random memories. Returns the loss and the average Q."""
@@ -142,10 +146,13 @@ class Dqn(Approach):
 
     def train_step(self) -> dict[str, float]:
         """Alternate between driving and learning."""
-        rewards, results = [], []
+        rewards, surprises, results = [], [], []
         for _ in range(DRIVE_STEPS):
-            rewards.append(self._drive().mean())
+            reward, surprise = self._drive()
+            rewards.append(reward.mean())
+            surprises.append(surprise)
             results.append(torch.stack(self._learn()))
+        self.judgement = torch.stack(surprises)
         self.updates += 1
         self.steps_driven += DRIVE_STEPS * self.race.cars
         loss, q = torch.stack(results).mean(0).tolist()

@@ -7,6 +7,10 @@
 # Training results
 runs/
 
+# Editor state
+.idea/
+.vscode/
+
 # Build output and caches
 .venv/
 __pycache__/

@@ -84,6 +84,8 @@ class Reinforce(Approach):
         returns = returns_to_go(rewards, ended, self.discount)
         judgement = (returns - returns.mean(1, keepdim=True)) / (returns.std() + 1e-8)
 
+        self.judgement = judgement
+
         # Step 3. PyTorch minimises, so the minus sign turns "more likely" into "lower loss".
         log_probability = self.driver(observations).log_prob(raw).sum(-1)
         loss = -(log_probability * judgement).mean()

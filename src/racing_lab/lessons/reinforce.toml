@@ -19,3 +19,8 @@ experiments = [
   "Run it against PPO on level 3 and compare the curves by simulated steps.",
   "Look at \"Noise of returns\" while it learns. That is the luck the signal has to compete with.",
 ]
+
+[story]
+drive = "The cars follow the network, but with some randomness added. So they try slightly different things."
+judge = "Blue: more reward followed than for the other cars at that moment. Red: less."
+change = "Better decisions become more likely, worse ones less likely."

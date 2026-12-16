@@ -1,11 +1,13 @@
 """The HTTP server. Only reachable from this computer.
 
 GET  /api/catalog                         levels, approaches, texts
-GET  /api/events                          live stream of the training (server-sent events)
+GET  /api/events                          live stream: show, updates, test drives (server-sent events)
 GET  /api/source/<approach>               the code that implements an approach
 GET  /api/runs, /api/runs/<id>            saved runs
 GET  /api/runs/<id>/replays/<update>      recorded test drives
-POST /api/start, /api/control, /api/delay control the training
+POST /api/start, /api/control, /api/pace  control the training
+POST /api/explain                         do one update and tell its story
+POST /api/track                           choose the track of the live show
 POST /api/inspect, /api/policy-map, /api/situations, /api/all-levels   ask the current driver
 """  # noqa: D205, D415
 
@@ -14,7 +16,6 @@ from __future__ import annotations
 import json
 import queue
 from collections.abc import Callable
-from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -100,7 +101,9 @@ class Api:
         actions: dict[str, Callable[[dict[str, Any]], Any]] = {
             "/api/start": lambda b: self.session.start(RunConfig.checked(b)),
             "/api/control": lambda b: self.session.control(str(b.get("action"))),
-            "/api/delay": lambda b: self.session.set_delay(_number(b, "seconds", 0.0)),
+            "/api/pace": lambda b: self.session.set_pace(str(b.get("pace"))),
+            "/api/explain": lambda b: self.session.explain_update(),
+            "/api/track": self._track,
             "/api/inspect": self._inspect,
             "/api/policy-map": self._policy_map,
             "/api/situations": lambda b: self.session.ask(lambda t: find_situations(t.approach, t.level)),
@@ -116,7 +119,13 @@ class Api:
         if not is_list or not all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values):
             raise BadRequestError(f"An observation has {FEATURES} numbers from 0 to 1.")
         observation = torch.tensor(values, dtype=torch.float32)
-        return self.session.ask(lambda t: asdict(t.approach.inspect(observation.to(t.approach.device))))
+        return self.session.inspect(observation)
+
+    def _track(self, body: dict[str, Any]) -> None:
+        track, unseen = body.get("track"), body.get("unseen")
+        if type(track) is not int or type(unseen) is not bool or track < 0:
+            raise BadRequestError("A track has a number and is unseen or not.")
+        self.session.choose_track(track, unseen)
 
     def _policy_map(self, body: dict[str, Any]) -> Any:
         speed = _number(body, "speed", TOP_SPEED / 2)

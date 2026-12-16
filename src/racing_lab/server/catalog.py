@@ -7,6 +7,7 @@ from typing import Any
 
 from torch import Tensor
 
+from racing_lab.analysis.policy_map import LANES
 from racing_lab.lessons import glossary, lesson
 from racing_lab.registry import APPROACHES
 from racing_lab.world.car import CAR_RADIUS, TOP_SPEED
@@ -28,6 +29,7 @@ def catalog() -> dict[str, Any]:
                 "settings": [asdict(s) | {"whole": s.is_whole} for s in approach.settings],
                 "metrics": [asdict(m) for m in approach.metrics],
                 # Copying a teacher ignores the reward, so the app can say so instead of offering a useless choice.
+                "learns": name != "rules",
                 "uses_reward": approach.__module__.startswith("racing_lab.approaches") and name != "rules",
             }
             for name, approach in APPROACHES.items()
@@ -37,6 +39,7 @@ def catalog() -> dict[str, Any]:
         "sensors": {"names": FEATURE_NAMES, "angles": SENSOR_ANGLES, "range": SENSOR_RANGE},
         "car": {"radius": CAR_RADIUS, "top_speed": TOP_SPEED},
         "obstacle_radius": OBSTACLE_RADIUS,
+        "lanes": LANES,
     }
 
 

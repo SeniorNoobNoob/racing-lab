@@ -18,3 +18,8 @@ experiments = [
   "Run it on level 3 and then on level 4. Which rule is missing?",
   "Open the code and change CAUTION. Faster or safer?",
 ]
+
+[story]
+drive = "These cars simply follow the two rules."
+judge = "Nobody judges them."
+change = "Nothing changes. Rules do not learn."

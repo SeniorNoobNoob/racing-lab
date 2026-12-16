@@ -16,8 +16,16 @@ Each layer only uses the ones below it.
 1. `LiveSession` (its own thread) calls `Trainer.advance()`.
 2. The trainer calls `train_step()` of the approach. The approach drives its cars in a `Race` and learns from that.
 3. Every few updates `evaluate()` sends the approach on test drives: same starts for everyone, no random actions.
-4. The session saves the run and sends the numbers, recordings and a film of the training cars to all open browser tabs.
-5. `train-page.js` passes each message on to the charts, the track and the coach's box.
+4. The session saves the run and sends the numbers to all open browser tabs.
+5. The live show gets a copy of the new knowledge. Its cars keep rolling.
+
+## What you see is the show, not the training
+
+Training runs much faster than real time, with hundreds of cars that start anywhere. Nobody can follow that. `training/show.py` therefore drives twelve cars of its own with a copy of the driver, at a steady pace and always from the start line. It continues while the learning is paused.
+
+`training/story.py` does the opposite: it records one real update with the real training cars, how each decision was judged (`approach.judgement`), and what the driver does differently afterwards.
+
+In the browser, `lab-page.js` receives all messages. `stage-player.js` decides what is on the track (live, past or story) and keeps a small reserve of steps, so that a short delay does not stop the picture. `track-view.js` only draws.
 
 ## Shapes
 
@@ -25,7 +33,8 @@ Everything in the world is a tensor with one row per car. `observe()` returns `[
 
 ## Threads
 
-Only the training thread touches a model. Web requests that need it ("what would you do here?") go through `LiveSession.ask()`, are answered between two updates, and so never see a half-updated network.
+- **Training thread:** the only one that touches the learning model. Requests that need it go through `LiveSession.ask()` and are answered between two updates, so nobody sees a half-updated network.
+- **Show thread:** has its own copy, guarded by a lock. The Brain panel asks this copy, because it belongs to the cars on screen.
 
 ## A run on disk
 

@@ -1,10 +1,15 @@
 /* Draws a neural network: neurons as dots coloured by their value, weights as lines. */
 
 import { colour } from "./dom.js";
-import { diverging } from "./track-view.js";
 
 const SHOWN_NEURONS = 20; // per layer; hidden layers have up to 128, which nobody could tell apart
 const SHOWN_LINES = 90; // strongest connections between two layers
+
+/** Colour for a neuron from -1 to 1. */
+function diverging(value) {
+  const share = Math.round(Math.min(1, Math.abs(value)) * 100);
+  return `color-mix(in srgb, ${colour(value < 0 ? "--diverging-low" : "--diverging-high")} ${share}%, ${colour("--diverging-middle")})`;
+}
 
 /** Pick evenly spread neurons, always the same ones. */
 function pick(count) {
