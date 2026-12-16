@@ -84,9 +84,15 @@ def _setting(text: str) -> tuple[str, float]:
         raise argparse.ArgumentTypeError("use the form name=number, for example cars=128") from None
 
 
+def _default_runs() -> Path:
+    """The project's own runs folder, no matter from where the program is started (PyCharm uses the file's folder)."""
+    project = Path(__file__).resolve().parents[2]
+    return (project if (project / "pyproject.toml").is_file() else Path.cwd()) / "runs"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="racing-lab", description="Watch ten approaches learn to race.")
-    parser.add_argument("--runs", type=Path, default=Path("runs"), help="folder for saved runs (default: ./runs)")
+    parser.add_argument("--runs", type=Path, default=_default_runs(), help="folder for saved runs")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     commands = parser.add_subparsers(dest="command")

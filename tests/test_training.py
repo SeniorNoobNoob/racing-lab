@@ -10,7 +10,7 @@ import torch
 
 from racing_lab.analysis.policy_map import LANES, policy_map
 from racing_lab.analysis.situations import find_situations, k_means, principal_components
-from racing_lab.cli import train
+from racing_lab.cli import _parser, train
 from racing_lab.registry import APPROACHES
 from racing_lab.training.coach import advise
 from racing_lab.training.config import ConfigError, RunConfig
@@ -67,6 +67,15 @@ def test_run_without_browser_is_saved_and_can_be_loaded(tmp_path, small_config):
     assert run["config"] == config.as_dict()
     assert store.replays(run["id"], 0)[0]["points"]
     build_approach(config, torch.device("cpu")).import_state(store.model(run["id"]))
+
+
+def test_runs_are_saved_in_the_project_wherever_it_is_started(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    folder = _parser().parse_args([]).runs
+
+    assert folder.name == "runs"
+    assert (folder.parent / "pyproject.toml").is_file()
 
 
 @pytest.mark.parametrize("name", ["../secret", "", "missing", "a/b"])

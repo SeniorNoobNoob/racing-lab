@@ -70,7 +70,15 @@ def test_submit_without_a_person_is_refused(no_aws, monkeypatch, tmp_path):
         launch.main(["submit", "ppo"])
 
 
-def test_upload_contains_only_code(tmp_path):
+def test_upload_contains_only_code(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    launch.shutil.copytree(launch.SOURCE, source, ignore=launch.shutil.ignore_patterns("runs"))
+    (source / "runs" / "some-run").mkdir(parents=True)
+    (source / "runs" / "some-run" / "model.pt").write_bytes(b"")
+    monkeypatch.setattr(launch, "SOURCE", source)
+
+    tmp_path = tmp_path / "upload"
+    tmp_path.mkdir()
     launch.stage(tmp_path)
 
     files = {path.name for path in tmp_path.rglob("*") if path.is_file()}

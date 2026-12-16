@@ -88,7 +88,7 @@ def is_confirmed(name: str) -> bool:
 
 def stage(folder: Path) -> None:
     """Copy only the lab's code and the entry file. No .env, no runs, no git history."""
-    ignore = shutil.ignore_patterns("__pycache__", "static")
+    ignore = shutil.ignore_patterns("__pycache__", "static", "runs")
     shutil.copytree(SOURCE, folder / "racing_lab", ignore=ignore)
     shutil.copyfile(HERE / "job_entry.py", folder / "job_entry.py")
 
