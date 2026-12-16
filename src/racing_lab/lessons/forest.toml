@@ -1,0 +1,21 @@
+name = "Random forest"
+family = "Learning from a teacher"
+tagline = "Many games of 20 questions, then a vote."
+source = "imitation/forest.py"
+chapters = [12, 13, 14]
+idea = """
+A decision tree asks one question after another: "Less than 8 m ahead?" "Faster than 11 m/s?" At the end stands an
+answer. A single tree tends to learn its examples by heart. A forest grows many different trees and averages them.
+"""
+steps = [
+  "Draw random examples and a few random sensors.",
+  "Find the question that splits the examples into the two most uniform groups.",
+  "Repeat inside each group until the tree is deep enough.",
+  "Grow the next tree on other examples. The forest's answer is the average of all trees.",
+]
+good_at = "Strong on table-like data with little tuning. You can follow every question in the decision panel."
+struggles_with = "The answers jump from one step to the next, so the steering is never quite smooth."
+experiments = [
+  "One tree with depth 20: watch training and validation error drift apart. That is overfitting.",
+  "The same depth with 30 trees: the validation error falls again.",
+]

@@ -1,0 +1,24 @@
+name = "Neural network by hand"
+family = "Learning from a teacher"
+tagline = "Backpropagation in plain NumPy, nothing hidden."
+source = "imitation/network.py"
+chapters = [8, 9, 13, 17, 18, 19]
+idea = """
+The same task as for linear regression, but with two hidden layers in between. Each neuron is a small weighted sum
+with a bend (tanh). Together they can form curves and conditions. How the weights are found is written out step by
+step in the code, without a framework.
+"""
+steps = [
+  "Forward pass: calculate layer by layer from the sensors to steering and throttle.",
+  "Compare with the instructor and compute the loss.",
+  "Backward pass: hand the blame for the error back, layer by layer, with the chain rule.",
+  "Move every weight against its slope. Momentum keeps part of the last step.",
+  "One pass over all examples is an epoch. Shuffle and start again.",
+]
+good_at = "Copies the instructor almost perfectly and decides quickly."
+struggles_with = "It aims to be like its teacher, not better. Nobody ever tells it that a faster lap exists."
+experiments = [
+  "Switch corrections to 0 on level 3 and compare the first test drives. Without corrections it takes longer until it recovers from its own mistakes.",
+  "Set neurons to 2. The training error stays about twice as high (underfitting), but does it still get round?",
+  "Compare its best lap with PPO's. Who beats the instructor?",
+]

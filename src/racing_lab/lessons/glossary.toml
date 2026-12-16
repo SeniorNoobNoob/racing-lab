@@ -1,0 +1,76 @@
+# Terms used in the app, in the order in which they build on each other.
+[[term]]
+name = "Observation"
+text = "Everything the driver knows at one moment: nine distances and its speed. It never sees the map."
+
+[[term]]
+name = "Action"
+text = "What the driver does with it: steering and throttle, each from -1 to 1."
+
+[[term]]
+name = "Policy"
+text = "The driver's strategy, so the function that turns an observation into an action. Training changes this function."
+
+[[term]]
+name = "Parameter"
+text = "A number inside the model that training changes, for example a weight."
+
+[[term]]
+name = "Hyperparameter"
+text = "A number you choose before training, for example the learning rate. All settings in the app are hyperparameters."
+
+[[term]]
+name = "Loss"
+text = "One number that says how wrong the model is. Supervised training means making it smaller."
+
+[[term]]
+name = "Gradient"
+text = "The slope of the loss for every parameter. It says in which direction things get worse, so training goes the other way."
+
+[[term]]
+name = "Learning rate"
+text = "How far each training step goes. Too small takes forever, too large overshoots."
+
+[[term]]
+name = "Training and validation data"
+text = "The model learns from the first and is checked on the second. Only the second shows whether it understood anything."
+
+[[term]]
+name = "Overfitting"
+text = "Learning the examples by heart. Great on known data, bad on anything new."
+
+[[term]]
+name = "Generalization"
+text = "Doing well on something new. Level 6 tests exactly this with tracks that training never sees."
+
+[[term]]
+name = "Reward"
+text = "Points the world gives for an action. The learner collects as many as it can, whether or not that is what you meant."
+
+[[term]]
+name = "Return"
+text = "All rewards from now on added up, where later ones count less."
+
+[[term]]
+name = "Discount"
+text = "How much less a later reward counts. At 0.98 per step, a reward in 5 seconds is worth about a third."
+
+[[term]]
+name = "Exploration and exploitation"
+text = "Trying something new or using what works. Too little of the first and the driver never finds the better line."
+
+[[term]]
+name = "Value and Q"
+text = "The expected return of a situation (value), or of one action in that situation (Q)."
+
+[[term]]
+name = "Advantage"
+text = "How much better an action was than expected. Positive: do it more often."
+
+[[term]]
+name = "Episode"
+text = "One attempt, from the start to a crash or the time limit."
+
+[[term]]
+name = "Simulated steps"
+text = "Decisions made by all cars together. The fair measure when comparing approaches, because it does not depend on your computer."

@@ -1,0 +1,78 @@
+/* Draws a neural network: neurons as dots coloured by their value, weights as lines. */
+
+import { colour } from "./dom.js";
+import { diverging } from "./track-view.js";
+
+const SHOWN_NEURONS = 20; // per layer; hidden layers have up to 128, which nobody could tell apart
+const SHOWN_LINES = 90; // strongest connections between two layers
+
+/** Pick evenly spread neurons, always the same ones. */
+function pick(count) {
+  if (count <= SHOWN_NEURONS) return Array.from({ length: count }, (_, i) => i);
+  return Array.from({ length: SHOWN_NEURONS }, (_, i) => Math.floor((i * count) / SHOWN_NEURONS));
+}
+
+/** layers: neuron values per layer. weights[i][to][from] connects layer i with layer i + 1. */
+export function drawNetwork(canvas, layers, weights, inputNames) {
+  const ratio = window.devicePixelRatio || 1;
+  const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const pen = canvas.getContext("2d");
+  pen.scale(ratio, ratio);
+  const [left, right] = [78, width - 62];
+
+  const spots = layers.map((layer, l) => {
+    const chosen = pick(layer.length);
+    const x = left + ((right - left) * l) / (layers.length - 1);
+    const gap = Math.min(24, (height - 16) / chosen.length);
+    const top = (height - gap * (chosen.length - 1)) / 2;
+    return new Map(chosen.map((neuron, i) => [neuron, [x, top + i * gap]]));
+  });
+
+  weights.forEach((matrix, l) => {
+    const lines = [];
+    for (const [to, end] of spots[l + 1]) {
+      for (const [from, start] of spots[l]) {
+        // What flows through the line right now, not just how strong the line is.
+        lines.push({ start, end, flow: matrix[to][from] * layers[l][from] });
+      }
+    }
+    lines.sort((a, b) => Math.abs(b.flow) - Math.abs(a.flow));
+    const strongest = Math.abs(lines[0]?.flow) || 1;
+    for (const { start, end, flow } of lines.slice(0, SHOWN_LINES)) {
+      pen.beginPath();
+      pen.moveTo(...start);
+      pen.lineTo(...end);
+      pen.strokeStyle = colour(flow < 0 ? "--diverging-low" : "--diverging-high");
+      pen.globalAlpha = 0.08 + (0.6 * Math.abs(flow)) / strongest;
+      pen.lineWidth = 0.5 + (1.5 * Math.abs(flow)) / strongest;
+      pen.stroke();
+    }
+  });
+
+  pen.globalAlpha = 1;
+  pen.font = "11px system-ui";
+  pen.textBaseline = "middle";
+  spots.forEach((neurons, l) => {
+    const isOutput = l === spots.length - 1;
+    const largest = Math.max(1, ...layers[l].map(Math.abs));
+    for (const [neuron, [x, y]] of neurons) {
+      pen.beginPath();
+      pen.arc(x, y, 5, 0, 2 * Math.PI);
+      pen.fillStyle = diverging(layers[l][neuron] / largest);
+      pen.fill();
+      pen.strokeStyle = colour("--ink-soft");
+      pen.lineWidth = 1;
+      pen.stroke();
+      pen.fillStyle = colour("--ink");
+      if (l === 0) {
+        pen.textAlign = "right";
+        pen.fillText(inputNames[neuron], x - 10, y);
+      } else if (isOutput && layers[l].length === 2) {
+        pen.textAlign = "left";
+        pen.fillText(["steering", "throttle"][neuron], x + 10, y);
+      }
+    }
+  });
+}

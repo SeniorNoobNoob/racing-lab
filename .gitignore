@@ -1,0 +1,15 @@
+# Secrets first: the cloud folder reads AWS keys from its .env
+.env
+.env.*
+!.env.example
+*.key
+
+# Training results
+runs/
+
+# Build output and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dist/

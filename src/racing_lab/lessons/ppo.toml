@@ -1,0 +1,24 @@
+name = "PPO"
+family = "Trial and error"
+tagline = "Try, judge, improve in small safe steps."
+source = "approaches/ppo.py"
+chapters = [9, 17, 18, 27, 28]
+idea = """
+PPO adds a second network to REINFORCE. This critic predicts how well things usually go from here, so the actor
+learns from "better or worse than expected" instead of raw luck. A limit on every change keeps one bad update from
+ruining the driver. PPO was also used to train chat assistants with human feedback.
+"""
+steps = [
+  "Drive a short while with 256 cars.",
+  "Compute the advantage of every action: what happened minus what the critic expected.",
+  "Make good actions more likely, but clip changes beyond 20 %.",
+  "Teach the critic to predict better.",
+  "Go over the same data a few times, then throw it away.",
+]
+good_at = "Reliable and fast. It finds its own racing line and can beat the instructor."
+struggles_with = "It optimises exactly the reward it gets, even if that is not what you meant."
+experiments = [
+  "Choose the reward \"Not crashing\" and compare the lap time. Nobody told the driver to hurry.",
+  "Set the clip range to 1 and the learning rate to 0.02. Does it stay stable?",
+  "Set the discount to 0.5 on level 3. The future hardly counts now, so it does not brake and flies off in the first bend.",
+]

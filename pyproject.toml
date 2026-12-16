@@ -1,0 +1,44 @@
+[project]
+name = "racing-lab"
+version = "0.1.0"
+description = "Watch ten different training approaches learn to race, with every step explained"
+readme = "README.md"
+# 3.13 is the SageMaker container, 3.14 is the version used locally (.python-version).
+requires-python = ">=3.13"
+dependencies = ["numpy==2.5.5", "torch==2.16.0"]
+
+[project.scripts]
+racing-lab = "racing_lab.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/racing_lab"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "D1"]
+ignore = ["D104", "D105", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D1"]
+"cloud/test_*.py" = ["D1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.uv.sources]
+# The small networks here train fastest on the CPU, and the CPU build is a tenth of the download.
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

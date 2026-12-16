@@ -1,0 +1,22 @@
+name = "Q-learning with a table"
+family = "Trial and error"
+tagline = "A cheat sheet: what is each action worth in each situation?"
+source = "approaches/q_table.py"
+chapters = [27]
+idea = """
+The driver keeps a table. Rows are situations, columns are nine actions, and each cell says how much reward to expect.
+After every step it compares what it expected with what happened and corrects the cell. The value of a good position
+spreads backwards this way, from one situation to the one before it.
+"""
+steps = [
+  "Round the sensor values into rough classes to find the row.",
+  "Usually take the action with the highest value, sometimes a random one (exploration).",
+  "See the reward and the next situation.",
+  "Target = reward + discounted best value of the next row. Move the cell a bit towards it.",
+]
+good_at = "The learned knowledge is a table you can read. The best start for understanding reinforcement learning."
+struggles_with = "Rounding. Two situations that need different answers can end up in the same row."
+experiments = [
+  "Level 1, final exploration 0 and exploration phase 5. It finds a way round and sticks with it, at less than half the speed.",
+  "Watch \"Table filled\". More than half of all situations never come up, but the table has to keep a row for each.",
+]

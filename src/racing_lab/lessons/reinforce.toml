@@ -1,0 +1,21 @@
+name = "REINFORCE"
+family = "Trial and error"
+tagline = "Do more of what worked."
+source = "approaches/reinforce.py"
+chapters = [17, 18, 27]
+idea = """
+The network does not estimate values, it gives probabilities for actions. After driving, every action is judged by
+the reward that followed it. Better than average becomes more likely, worse becomes less likely.
+"""
+steps = [
+  "Drive with a bit of randomness and write everything down.",
+  "Add up the rewards that came after each action, where later ones count less.",
+  "Subtract the average, so that \"good\" means \"better than usual\".",
+  "Change the network so that good actions become more likely. Throw the data away.",
+]
+good_at = "Short, and the starting point for nearly all modern methods."
+struggles_with = "Noise. A good action followed by bad luck gets punished, so it needs many more steps than PPO."
+experiments = [
+  "Run it against PPO on level 3 and compare the curves by simulated steps.",
+  "Look at \"Noise of returns\" while it learns. That is the luck the signal has to compete with.",
+]

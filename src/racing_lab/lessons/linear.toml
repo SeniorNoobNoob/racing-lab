@@ -1,0 +1,22 @@
+name = "Linear regression"
+family = "Learning from a teacher"
+tagline = "The smallest model: a weighted sum."
+source = "imitation/linear.py"
+chapters = [5, 6, 8, 10]
+idea = """
+An instructor who knows the map drives a few laps. The model looks at pairs of "what the car saw" and "what the
+instructor did" and searches for weights that turn one into the other. With 10 inputs and 2 outputs that makes
+20 weights and 2 biases, so you can watch every single one.
+"""
+steps = [
+  "Predict steering and throttle: multiply every sensor value by its weight and add everything up.",
+  "Compare with the instructor. The average squared difference is the loss.",
+  "Work out for every weight whether the loss goes up or down when the weight grows. That is the gradient.",
+  "Move every weight a small step in the direction in which the loss falls. Repeat.",
+]
+good_at = "Learns within a second, and the weights can be read like a sentence: more room on the left, steer left."
+struggles_with = "It can only draw straight lines. \"Brake if it is tight, unless you are already slow\" does not fit in."
+experiments = [
+  "Set the learning rate to 1.0 and watch the error explode.",
+  "Compare the training error with that of the neural network on level 3. The gap is underfitting.",
+]

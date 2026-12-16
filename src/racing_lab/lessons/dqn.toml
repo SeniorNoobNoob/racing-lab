@@ -1,0 +1,22 @@
+name = "DQN"
+family = "Trial and error"
+tagline = "Q-learning with a network instead of a table."
+source = "approaches/dqn.py"
+chapters = [17, 27]
+idea = """
+A table cannot have a row for every sensor value, but a network can estimate the values for any situation and
+transfer them to similar ones. This is how computers learned to play Atari games from the screen in 2013. Two
+additions keep it stable: a memory of old experiences and a slowly following copy of the network.
+"""
+steps = [
+  "Drive and store every experience in the replay memory.",
+  "Draw a random batch from the memory.",
+  "Compute the targets with the target network.",
+  "Train the network to come closer to them, then let the target network follow a little.",
+]
+good_at = "Gets a lot out of few steps, because every experience is used several times."
+struggles_with = "It only knows nine fixed actions, so it steers in jerks. Training can suddenly get worse again."
+experiments = [
+  "Set the target follow rate to 1. Without the slow copy, the average Q climbs to about twice the usual value.",
+  "Level 3: keep training after the first full lap. The curve drops again and again. Compare that with PPO.",
+]

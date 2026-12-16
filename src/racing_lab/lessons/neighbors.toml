@@ -1,0 +1,20 @@
+name = "Nearest neighbours"
+family = "Learning from a teacher"
+tagline = "Remember everything, then do what worked in a similar situation."
+source = "imitation/neighbors.py"
+chapters = [12, 13]
+idea = """
+There is no training here. The model stores every situation the instructor was in. When it has to decide, it looks
+for the most similar ones and averages what the instructor did there.
+"""
+steps = [
+  "Store all examples.",
+  "Measure the distance between the current sensor values and every stored example.",
+  "Take the k closest ones and average their steering and throttle.",
+]
+good_at = "Needs no training and gets better with every example."
+struggles_with = "Every decision searches the whole memory, so it gets slower the more it knows."
+experiments = [
+  "Set k to 1. The training error drops to zero, because every example finds itself. Is it a better driver?",
+  "Set k to 100. The validation error grows several times over, yet the car still gets round. Copying exactly and driving well are not the same thing.",
+]

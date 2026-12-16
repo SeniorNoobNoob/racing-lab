@@ -1,0 +1,21 @@
+name = "Evolution"
+family = "Trial and error"
+tagline = "Survival of the fastest. No gradients."
+source = "approaches/evolution.py"
+chapters = [17, 27]
+idea = """
+A population of random drivers races. The best ones survive and get children with slightly changed weights. Nobody
+works out which weight was responsible for what. Good changes simply stay.
+"""
+steps = [
+  "Create many networks with random weights.",
+  "Let all of them drive and add up their rewards.",
+  "Keep the best as the elite, unchanged.",
+  "Replace all others with mutated copies of the elite.",
+]
+good_at = "Very simple, and it works even when no gradient can be computed."
+struggles_with = "Wasteful: a whole drive per network yields just one number, its score."
+experiments = [
+  "Lower mutation to 0.01. Diversity collapses and progress stops.",
+  "Compare it with PPO by simulated steps. How much more experience does it need for its first full lap?",
+]

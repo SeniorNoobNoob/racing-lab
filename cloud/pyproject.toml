@@ -1,0 +1,14 @@
+# A separate project on purpose: the lab itself has no AWS dependency and works without this folder.
+[project]
+name = "racing-lab-cloud"
+version = "0.1.0"
+description = "Optional: run one Racing Lab training on AWS SageMaker"
+# The SageMaker SDK v2 does not support newer versions.
+requires-python = ">=3.11,<3.13"
+dependencies = ["boto3>=1.38,<2", "python-dotenv>=1,<2", "sagemaker>=2.245,<3"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv]
+package = false

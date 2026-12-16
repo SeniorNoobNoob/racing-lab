@@ -1,0 +1,19 @@
+# Chapters of "Machine Learning Explained in 27 Minutes" by Codist. Only titles and times; the app links to the video.
+video = "https://www.youtube.com/watch?v=w073xC1JBos"
+
+[chapters]
+1 = { title = "What Is Machine Learning?", second = 0 }
+5 = { title = "Models, Parameters & Linear Regression", second = 174 }
+6 = { title = "Loss Functions", second = 220 }
+8 = { title = "Gradient Descent & Learning Rate", second = 337 }
+9 = { title = "SGD, Adam & Hyperparameters", second = 400 }
+10 = { title = "Supervised Learning: Regression & Classification", second = 455 }
+12 = { title = "K-Nearest Neighbors & Decision Trees", second = 560 }
+13 = { title = "Overfitting vs Underfitting", second = 599 }
+14 = { title = "Random Forests & Gradient Boosting", second = 660 }
+15 = { title = "Unsupervised Learning: Clustering & PCA", second = 689 }
+17 = { title = "Neural Networks Explained", second = 790 }
+18 = { title = "Backpropagation", second = 860 }
+19 = { title = "Vanishing Gradients & Regularization", second = 889 }
+27 = { title = "Reinforcement Learning", second = 1374 }
+28 = { title = "RLHF & Reasoning Models", second = 1455 }

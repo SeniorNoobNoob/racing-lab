@@ -1,0 +1,257 @@
+"""The HTTP server. Only reachable from this computer.
+
+GET  /api/catalog                         levels, approaches, texts
+GET  /api/events                          live stream of the training (server-sent events)
+GET  /api/source/<approach>               the code that implements an approach
+GET  /api/runs, /api/runs/<id>            saved runs
+GET  /api/runs/<id>/replays/<update>      recorded test drives
+POST /api/start, /api/control, /api/delay control the training
+POST /api/inspect, /api/policy-map, /api/situations, /api/all-levels   ask the current driver
+"""  # noqa: D205, D415
+
+from __future__ import annotations
+
+import json
+import queue
+from collections.abc import Callable
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from typing import Any
+
+import torch
+
+from racing_lab.analysis.policy_map import policy_map
+from racing_lab.analysis.situations import find_situations
+from racing_lab.lessons import source_code
+from racing_lab.server.catalog import catalog
+from racing_lab.training.config import ConfigError, RunConfig
+from racing_lab.training.evaluate import evaluate
+from racing_lab.training.live import LiveSession, SessionError
+from racing_lab.training.runs import RunError, RunStore
+from racing_lab.world.car import TOP_SPEED
+from racing_lab.world.levels import LEVELS
+from racing_lab.world.sensors import FEATURES
+
+__all__ = ["create_server"]
+
+HOST = "127.0.0.1"
+MAX_BODY = 64 * 1024  # bytes
+HEARTBEAT = 10.0  # seconds between two signs of life on a quiet stream
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'"
+
+
+class BadRequestError(ValueError):
+    """The request is malformed. The message says how."""
+
+
+def _static_files() -> dict[str, tuple[str, bytes]]:
+    """Read all files of the web page once. Only these can ever be requested, so no path can escape."""
+    files = {}
+    root = resources.files("racing_lab") / "static"
+    for folder, prefix in ((root, "/"), (root / "js", "/js/")):
+        for file in folder.iterdir():
+            ending = "." + file.name.rsplit(".", 1)[-1]
+            if file.is_file() and ending in CONTENT_TYPES:
+                files[prefix + file.name] = (CONTENT_TYPES[ending], file.read_bytes())
+    files["/"] = files["/index.html"]
+    return files
+
+
+def _number(body: dict[str, Any], key: str, default: float) -> float:
+    value = body.get(key, default)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise BadRequestError(f"“{key}” must be a number.")
+    return float(value)
+
+
+class Api:
+    """One method per request. Gets checked JSON, returns plain data."""
+
+    def __init__(self, session: LiveSession, store: RunStore):
+        self.session = session
+        self.store = store
+        self.catalog = catalog()
+
+    def get(self, path: str) -> Any:
+        """Answer a GET request or raise LookupError."""
+        match path.strip("/").split("/")[1:]:
+            case ["catalog"]:
+                return self.catalog
+            case ["source", approach]:
+                return source_code(approach)
+            case ["runs"]:
+                return self.store.list()
+            case ["runs", run_id]:
+                return self.store.load(run_id)
+            case ["runs", run_id, "replays", update] if update.isdecimal():
+                return self.store.replays(run_id, int(update))
+        raise LookupError("There is nothing at this address.")
+
+    def post(self, path: str, body: dict[str, Any]) -> Any:
+        """Answer a POST request or raise LookupError."""
+        actions: dict[str, Callable[[dict[str, Any]], Any]] = {
+            "/api/start": lambda b: self.session.start(RunConfig.checked(b)),
+            "/api/control": lambda b: self.session.control(str(b.get("action"))),
+            "/api/delay": lambda b: self.session.set_delay(_number(b, "seconds", 0.0)),
+            "/api/inspect": self._inspect,
+            "/api/policy-map": self._policy_map,
+            "/api/situations": lambda b: self.session.ask(lambda t: find_situations(t.approach, t.level)),
+            "/api/all-levels": lambda b: self.session.ask(self._all_levels),
+        }
+        if path not in actions:
+            raise LookupError("There is nothing at this address.")
+        return actions[path](body)
+
+    def _inspect(self, body: dict[str, Any]) -> Any:
+        values = body.get("observation")
+        is_list = isinstance(values, list) and len(values) == FEATURES
+        if not is_list or not all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values):
+            raise BadRequestError(f"An observation has {FEATURES} numbers from 0 to 1.")
+        observation = torch.tensor(values, dtype=torch.float32)
+        return self.session.ask(lambda t: asdict(t.approach.inspect(observation.to(t.approach.device))))
+
+    def _policy_map(self, body: dict[str, Any]) -> Any:
+        speed = _number(body, "speed", TOP_SPEED / 2)
+        return self.session.ask(lambda t: policy_map(t.approach, t.level, speed))
+
+    @staticmethod
+    def _all_levels(trainer: Any) -> list[dict[str, Any]]:
+        """Send the current driver to every level, also those it was not trained on."""
+        results = []
+        for level in LEVELS.values():
+            summary = evaluate(trainer.approach, level).summary()
+            results.append({"level": level.number, "name": level.name, **summary})
+        return results
+
+
+class Handler(BaseHTTPRequestHandler):
+    """Parses requests, checks where they come from, sends answers."""
+
+    api: Api
+    files: dict[str, tuple[str, bytes]]
+    protocol_version = "HTTP/1.1"
+    timeout = 30  # seconds a silent browser may block a thread
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Stay quiet. The terminal is for training messages and bugs."""
+
+    def do_GET(self) -> None:  # noqa: N802 (name is given by http.server)
+        """Static files, data and the live stream."""
+        path = self.path.split("?", 1)[0]
+        if not self._is_local():
+            return
+        if path in self.files:
+            kind, content = self.files[path]
+            self._answer(HTTPStatus.OK, kind, content)
+        elif path == "/api/events":
+            self._stream()
+        else:
+            self._json(lambda: self.api.get(path))
+
+    def do_POST(self) -> None:  # noqa: N802
+        """Control and questions."""
+        if not self._is_local():
+            return
+        # Other websites cannot set this header without permission, so they cannot start trainings here.
+        if self.headers.get("X-Racing-Lab") != "1":
+            self.close_connection = True
+            self._answer_json(HTTPStatus.FORBIDDEN, {"error": "The header X-Racing-Lab is missing."})
+            return
+        size = self.headers.get("Content-Length", "")
+        if not size.isdecimal() or int(size) > MAX_BODY:
+            self.close_connection = True
+            self._answer_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "The request is too large."})
+            return
+        raw = self.rfile.read(int(size))
+        self._json(lambda: self.api.post(self.path, self._parsed(raw)))
+
+    def _is_local(self) -> bool:
+        """Refuse requests that reached this computer under another name (DNS rebinding)."""
+        host = self.headers.get("Host", "").rsplit(":", 1)[0]
+        if host in ("127.0.0.1", "localhost"):
+            return True
+        self.close_connection = True
+        self._answer_json(HTTPStatus.FORBIDDEN, {"error": "Only local requests are allowed."})
+        return False
+
+    @staticmethod
+    def _parsed(raw: bytes) -> dict[str, Any]:
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            raise BadRequestError("The request is not valid JSON.") from None
+        if not isinstance(body, dict):
+            raise BadRequestError("The request must be a JSON object.")
+        return body
+
+    def _json(self, work: Callable[[], Any]) -> None:
+        try:
+            status, data = HTTPStatus.OK, work()
+        except (BadRequestError, ConfigError) as error:
+            status, data = HTTPStatus.BAD_REQUEST, {"error": str(error)}
+        except SessionError as error:
+            status, data = HTTPStatus.CONFLICT, {"error": str(error)}
+        except (RunError, LookupError) as error:
+            status, data = HTTPStatus.NOT_FOUND, {"error": str(error)}
+        self._answer_json(status, data)
+
+    def _answer_json(self, status: HTTPStatus, data: Any) -> None:
+        self._answer(status, "application/json", json.dumps(data, separators=(",", ":")).encode())
+
+    def _answer(self, status: HTTPStatus, kind: str, content: bytes) -> None:
+        self.send_response(status)
+        self._common_headers(kind)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _common_headers(self, kind: str) -> None:
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        self.send_header("X-Content-Type-Options", "nosniff")
+
+    def _stream(self) -> None:
+        """Server-sent events: the connection stays open and every message is one `data:` line."""
+        self.send_response(HTTPStatus.OK)
+        self._common_headers("text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        session = self.api.session
+        listener = session.listen()
+        try:
+            while True:
+                try:
+                    message = listener.get(timeout=HEARTBEAT)
+                except queue.Empty:
+                    self.wfile.write(b": still here\n\n")
+                    self.wfile.flush()
+                    continue
+                if message is None:
+                    return
+                self.wfile.write(b"data: " + json.dumps(message, separators=(",", ":")).encode() + b"\n\n")
+                self.wfile.flush()
+        except OSError:
+            pass  # the tab was closed, which is the normal end of a stream
+        finally:
+            session.leave(listener)
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True  # open live streams must not keep the program running after Ctrl+C
+
+
+def create_server(port: int, store: RunStore) -> tuple[ThreadingHTTPServer, LiveSession]:
+    """A ready server and its session. Port 0 picks a free one."""
+    session = LiveSession(store)
+    handler = type("LabHandler", (Handler,), {"api": Api(session, store), "files": _static_files()})
+    return _Server((HOST, port), handler), session

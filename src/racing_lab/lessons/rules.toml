@@ -1,0 +1,20 @@
+name = "Hand-written rules"
+family = "No learning"
+tagline = "A person writes the if-statements."
+source = "approaches/rules.py"
+chapters = [1]
+idea = """
+Before training anything, try without. Two rules drive this car: steer towards the open road, and never drive
+faster than you can brake. That is the baseline every learner has to beat.
+"""
+steps = [
+  "Average all sensor directions, where long distances count much more. Steer there.",
+  "Work out the highest speed at which the car could still stop in the free road ahead.",
+  "Faster than that? Brake. Slower? Accelerate.",
+]
+good_at = "Works immediately, needs no data, and you can explain every decision."
+struggles_with = "Every new difficulty needs a new rule. These two get round an empty track, slowly, but have no answer to obstacles."
+experiments = [
+  "Run it on level 3 and then on level 4. Which rule is missing?",
+  "Open the code and change CAUTION. Faster or safer?",
+]
