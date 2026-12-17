@@ -1,4 +1,4 @@
-"""The simulator: hundreds of independent cars, each alone on its own copy of a track.
+"""The simulator: hundreds of cars, each alone on its own copy of a track or in a small group that shares one.
 
 Every tensor has one row per car, so one call to `step` moves all of them. The loop every learner uses is:
 
@@ -33,9 +33,14 @@ from racing_lab.world.sensors import (
 )
 from racing_lab.world.track import STATIONS, Track
 
-__all__ = ["Film", "Race", "StepResult"]
+__all__ = ["GRID_GAP", "SET_BACK", "Film", "Race", "StepResult"]
 
 TIME_LIMIT = 400  # steps (40 s) before a training attempt ends without a crash
+GRID_GAP = 6.0  # metres between two places on the starting grid
+GRID_SIDE = 1.8  # metres from the centre line, alternating left and right
+GRACE = 10  # steps after a start in which cars cannot collide with each other
+SET_BACK = 8.0  # metres a car loses when it is put back after a crash
+FAR_AWAY = 1e5  # metres
 
 
 @dataclass(frozen=True)
@@ -88,7 +93,13 @@ class Race:
         device: torch.device,
         random_start: bool = True,
         looks_back: int = 0,
+        rivals: int = 0,
+        grid: bool = False,
     ):
+        """With `rivals`, every 1 + rivals cars in a row share one track, see each other and can collide.
+
+        `grid` lets them start behind each other instead of all at the same spot.
+        """
         self.reward = reward
         self.cars = cars
         self.device = device
@@ -99,7 +110,17 @@ class Race:
         self.past: deque[Tensor] = deque(maxlen=looks_back * MOMENT_STEPS)  # what was seen in the last steps
         self.seen: Tensor | None = None  # what is seen right now, once somebody has looked
 
-        self.track_of = torch.arange(cars, device=device) % len(tracks)
+        self.rivals = rivals
+        numbers = torch.arange(cars, device=device)
+        group, self.slot = numbers // (1 + rivals), numbers % (1 + rivals)
+        self.grid = grid
+        self.track_of = group % len(tracks)
+        if rivals:
+            others = (self.slot[:, None] + torch.arange(1, 1 + rivals, device=device)) % (1 + rivals)
+            rival = group[:, None] * (1 + rivals) + others
+            self.is_missing = rival >= cars  # the last group may be smaller
+            self.rival = rival.clamp_max(cars - 1)  # car numbers [cars, rivals]
+        self.out = torch.zeros(cars, dtype=torch.bool, device=device)  # crashed and not restarted yet: not on the road
         self._load_tracks(tracks)
         self._load_obstacles(obstacles)
 
@@ -155,6 +176,33 @@ class Race:
         side = (offset * self.normal[self.rows, station]).sum(1)
         return (station * self.length / STATIONS + along) % self.length, side
 
+    def _rivals(self) -> Tensor:
+        """Where the rivals of every car are [cars, rivals, 2]. Those that are not on the road are far away."""
+        is_gone = self.is_missing | self.out[self.rival]
+        return torch.where(is_gone[..., None], FAR_AWAY, self.position[self.rival])
+
+    def _hits_rival(self) -> Tensor:
+        """Who drives into somebody in front crashes. The one who is hit from behind did nothing wrong and goes on."""
+        offset = self._rivals() - self.position[:, None]
+        direction = torch.stack((self.heading.cos(), self.heading.sin()), dim=1)
+        is_ahead = (offset @ direction[:, :, None]).squeeze(-1) > 0
+        # Cars appear at random spots, sometimes on top of each other. So there is a moment to get away.
+        is_fresh = (self.attempt[:, None] < GRACE) | (self.attempt[self.rival] < GRACE)
+        return ((offset.norm(dim=-1) < 2 * CAR_RADIUS) & is_ahead & ~is_fresh).any(1) & ~self.out
+
+    def put_back(self, mask: Tensor) -> None:
+        """Place crashed cars on the middle of the road again, standing, `SET_BACK` metres before the spot."""
+        place = (self.locate()[0] - SET_BACK) % self.length
+        station = (place / self.length * STATIONS).long() % STATIONS
+        tangent = self.tangent[self.rows, station]
+        self.position = torch.where(mask[:, None], self.centre[self.rows, station], self.position)
+        self.heading = torch.where(mask, torch.atan2(tangent[:, 1], tangent[:, 0]), self.heading)
+        self.speed = torch.where(mask, 0.0, self.speed)
+        self.attempt = torch.where(mask, 0, self.attempt)
+        self.lap_position = torch.where(mask, self.locate()[0], self.lap_position)
+        self.out = self.out & ~mask
+        self.seen = None
+
     def restart(self, mask: Tensor) -> None:
         """Put the cars selected by `mask` back on the track.
 
@@ -171,6 +219,9 @@ class Race:
         else:
             station = torch.zeros_like(self.age)
             side = (side - 0.5) * 2
+            if self.grid:
+                station = (-self.slot * GRID_GAP * STATIONS / self.length).round().long() % STATIONS
+                side = side * 0.2 + (self.slot % 2 * 2 - 1) * GRID_SIDE
             turn = (turn - 0.5) * 0.1
             speed = torch.zeros_like(pace)
             clock = torch.zeros_like(time)
@@ -189,6 +240,7 @@ class Race:
         self.speed = torch.where(mask, speed, self.speed)
         self.age = torch.where(mask, 0, self.age)
         self.attempt = torch.where(mask, 0, self.attempt)
+        self.out = self.out & ~mask
         self.seen = None
         self.lap_position = torch.where(mask, self.locate()[0], self.lap_position)
 
@@ -216,6 +268,8 @@ class Race:
         if self.has_obstacles:
             discs = distances_to_discs(self.position, rays, self.obstacles(), OBSTACLE_RADIUS)
             distance = torch.minimum(distance, discs)
+        if self.rivals:
+            distance = torch.minimum(distance, distances_to_discs(self.position, rays, self._rivals(), CAR_RADIUS))
         return torch.cat((distance / SENSOR_RANGE, self.speed[:, None] / TOP_SPEED), dim=1)
 
     def step(self, actions: Tensor) -> StepResult:
@@ -239,6 +293,9 @@ class Race:
             # A car moves at most 2 m per step and an obstacle is 4.6 m across for it, so none is jumped over.
             gap = (self.obstacles() - self.position[:, None]).norm(dim=-1).amin(1)
             crashed = crashed | (gap < OBSTACLE_RADIUS + CAR_RADIUS)
+        if self.rivals:
+            crashed = crashed | self._hits_rival()
+        self.out = self.out | crashed
         timed_out = (self.age >= TIME_LIMIT) & ~crashed
 
         if self.film:

@@ -37,8 +37,8 @@ export class ComparePage {
           el(
             "div",
             {},
-            el("h2", {}, "Let your drivers race each other"),
-            el("p", { class: "soft" }, "Pick up to three runs of the same level. Every training is saved automatically."),
+            el("h2", {}, "Compare how your drivers learned"),
+            el("p", { class: "soft" }, "Pick up to three runs of the same level. To let drivers of any level race each other for real, open Race."),
           ),
           this.message,
           this.table,

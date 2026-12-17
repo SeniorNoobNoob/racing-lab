@@ -96,6 +96,8 @@ def _test_drive(
         approach.device,
         random_start=False,
         looks_back=approach.looks_back,
+        rivals=level.rivals,
+        grid=level.rivals > 0,
     )
     driving = torch.ones(cars, dtype=torch.bool, device=race.device)
     crashed = torch.zeros_like(driving)

@@ -31,6 +31,8 @@ In the browser, `lab-page.js` receives all messages. `stage-player.js` decides w
 
 Everything in the world is a tensor with one row per car. `observe()` returns `[cars, 10]`, or 10 more for every earlier moment with “Looks back”, `step()` takes `[cars, 2]`. There is no loop over cars.
 
+Normally every car is alone on its own copy of the track. With `rivals`, each group of neighbouring rows shares one track: the cars show up in each other's sensors and can collide. Level 7 trains that way, and `training/grand_prix.py` lets saved drivers race that way, one group per heat.
+
 ## Threads
 
 - **Training thread:** the only one that touches the learning model. Requests that need it go through `LiveSession.ask()` and are answered between two updates, so nobody sees a half-updated network.

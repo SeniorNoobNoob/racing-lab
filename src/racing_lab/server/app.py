@@ -8,6 +8,7 @@ GET  /api/runs/<id>/replays/<update>      recorded test drives
 POST /api/start, /api/control, /api/pace  control the training
 POST /api/explain                         do one update and tell its story
 POST /api/track                           choose the track of the live show
+POST /api/race                            let saved drivers race each other
 POST /api/inspect, /api/policy-map, /api/situations, /api/all-levels   ask the current driver
 """  # noqa: D205, D415
 
@@ -29,6 +30,7 @@ from racing_lab.lessons import source_code
 from racing_lab.server.catalog import catalog
 from racing_lab.training.config import ConfigError, RunConfig
 from racing_lab.training.evaluate import evaluate
+from racing_lab.training.grand_prix import MOST_DRIVERS, MOST_LAPS, race_drivers
 from racing_lab.training.live import LiveSession, SessionError
 from racing_lab.training.runs import RunError, RunStore
 from racing_lab.world.car import TOP_SPEED
@@ -103,6 +105,7 @@ class Api:
             "/api/pace": lambda b: self.session.set_pace(str(b.get("pace"))),
             "/api/explain": lambda b: self.session.explain_update(),
             "/api/track": self._track,
+            "/api/race": self._race,
             "/api/inspect": self._inspect,
             "/api/policy-map": self._policy_map,
             "/api/situations": lambda b: self.session.ask(lambda t: find_situations(t.approach, t.level)),
@@ -126,6 +129,24 @@ class Api:
         if type(track) is not int or type(unseen) is not bool or track < 0:
             raise BadRequestError("A track has a number and is unseen or not.")
         self.session.choose_track(track, unseen)
+
+    def _race(self, body: dict[str, Any]) -> Any:
+        runs, track, laps = body.get("runs"), body.get("track", 0), body.get("laps", 2)
+        unseen, contact = body.get("unseen", False), body.get("contact", True)
+        if not isinstance(runs, list) or not all(isinstance(run, str) for run in runs):
+            raise BadRequestError("Say which saved runs should race.")
+        if not 2 <= len(runs) <= MOST_DRIVERS:
+            raise BadRequestError(f"A race needs 2 to {MOST_DRIVERS} drivers.")
+        if type(laps) is not int or not 1 <= laps <= MOST_LAPS:
+            raise BadRequestError(f"A race has 1 to {MOST_LAPS} laps.")
+        if type(unseen) is not bool or type(contact) is not bool:
+            raise BadRequestError("“unseen” and “contact” are true or false.")
+        number = body.get("level", 1)
+        level = LEVELS.get(number) if type(number) is int else None
+        tracks = () if level is None else level.unseen_tracks if unseen else level.tracks
+        if type(track) is not int or not 0 <= track < len(tracks):
+            raise BadRequestError("There is no such track.")
+        return race_drivers([self.store.driver(run)[1] for run in runs], level, track, unseen, laps, contact)
 
     def _policy_map(self, body: dict[str, Any]) -> Any:
         speed = _number(body, "speed", TOP_SPEED / 2)

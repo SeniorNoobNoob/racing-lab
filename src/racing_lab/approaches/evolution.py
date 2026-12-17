@@ -45,7 +45,9 @@ class Evolution(Approach):
     """A genetic algorithm with elite selection and random mutation."""
 
     settings = (
-        Setting("population", "Population", 96, 16, 512, "Drivers per generation. More finds more, but costs more."),
+        Setting(
+            "population", "Population", 96, 16, 512, "Drivers per generation. More finds more, but costs more.", True
+        ),
         Setting("elite", "Elite", 12, 2, 64, "How many of the best drivers survive and have children."),
         Setting("mutation", "Mutation", 0.2, 0.005, 1.0, "How far a child's weights move away from its parent's."),
         Setting("laps", "Cars per driver", 4, 1, 16, "Attempts per driver. One lucky start should not decide."),

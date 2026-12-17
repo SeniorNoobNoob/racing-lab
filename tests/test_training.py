@@ -35,7 +35,7 @@ def evaluation(known: dict[str, Any], unseen: dict[str, Any] | None = None) -> d
     "bad",
     [
         {"approach": "magic"},
-        {"approach": "ppo", "level": 7},
+        {"approach": "ppo", "level": 8},
         {"approach": "ppo", "reward": "money"},
         {"approach": "ppo", "seed": -1},
         {"approach": "ppo", "settings": {"learning_rate": 99}},

@@ -103,7 +103,9 @@ class LiveSession:
     def _hints(self) -> list[dict[str, str]]:
         if not self._recorder:
             return []
-        return [asdict(hint) for hint in advise(self._recorder.history, self._recorder.evaluations)]
+        recorder = self._recorder
+        is_fresh = recorder.trainer.config.start_from is None
+        return [asdict(hint) for hint in advise(recorder.history, recorder.evaluations, is_fresh)]
 
     def _set_state(self, state: str, message: str = "") -> None:
         with self._lock:
@@ -114,8 +116,9 @@ class LiveSession:
 
     def start(self, config: RunConfig) -> None:
         """End the current training, if any, and start a new one."""
+        knowledge = self.store.knowledge_for(config)  # before anything is stopped, because it may be refused
         self.end()
-        trainer = Trainer(config)
+        trainer = Trainer(config, knowledge=knowledge)
         recorder = RunRecorder(self.store.new_folder(config), trainer)
         show = LiveShow(config, self._send, lambda: bool(self._listeners))
         with self._lock:

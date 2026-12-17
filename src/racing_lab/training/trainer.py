@@ -47,7 +47,9 @@ def build_approach(config: RunConfig, device: torch.device) -> Approach:
     def build_race(cars: int) -> Race:
         looks_back = int(config.settings.get(LOOKS_BACK.key, 0))
         reward = REWARDS[config.reward]
-        return Race(level.tracks, level.obstacles, reward, cars, config.seed, device, looks_back=looks_back)
+        return Race(
+            level.tracks, level.obstacles, reward, cars, config.seed, device, looks_back=looks_back, rivals=level.rivals
+        )
 
     torch.manual_seed(config.seed)  # PyTorch draws the first weights of a network from its global generator
     return APPROACHES[config.approach](Workshop(build_race, config.settings, config.seed, device))
@@ -56,10 +58,15 @@ def build_approach(config: RunConfig, device: torch.device) -> Approach:
 class Trainer:
     """Runs updates and test drives for one configuration."""
 
-    def __init__(self, config: RunConfig, device: torch.device | None = None):
+    def __init__(
+        self, config: RunConfig, device: torch.device | None = None, knowledge: dict[str, Tensor] | None = None
+    ):
+        """`knowledge` is what a saved driver had learned, to train it further instead of starting from nothing."""
         self.config = config
         self.level = LEVELS[config.level]
         self.approach = build_approach(config, device or torch.device("cpu"))
+        if knowledge:
+            self.approach.import_state(knowledge)
         self.updates = 0
         self.seconds = 0.0
 

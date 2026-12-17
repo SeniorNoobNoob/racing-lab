@@ -11,6 +11,7 @@ const PATH = [
   ["DQN and REINFORCE, level 3", "The two roads to modern methods: estimate values, or improve actions directly."],
   ["PPO, level 3 to 5", "Both ideas together. Compare its lap with the neural network's."],
   ["SAC, level 3", "Old experience used again. Compare it with PPO by simulated steps, then by time."],
+  ["PPO on level 7, then Race", "Does training in traffic pay off against drivers that always had the road to themselves?"],
   ["PPO with the reward “Not crashing”", "The learner does what you reward, not what you mean."],
   ["PPO on level 6", "Does it drive as well on tracks it has never seen?"],
 ];

@@ -57,7 +57,16 @@ def principal_components(points: Tensor) -> tuple[Tensor, Tensor]:
 def find_situations(approach: Approach, level: Level) -> dict[str, Any]:
     """Let the driver drive, collect what it sees and group it. Positions are only for drawing."""
     reward = REWARDS["progress"]
-    race = Race(level.tracks[:1], level.obstacles, reward, 64, 7, approach.device, looks_back=approach.looks_back)
+    race = Race(
+        level.tracks[:1],
+        level.obstacles,
+        reward,
+        64,
+        7,
+        approach.device,
+        looks_back=approach.looks_back,
+        rivals=level.rivals,
+    )
     seen, places = [], []
     for _ in range(DRIVE_STEPS):
         observations = race.observe()

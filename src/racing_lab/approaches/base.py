@@ -46,6 +46,7 @@ class Setting:
     minimum: float
     maximum: float
     explanation: str
+    fixed: bool = False  # part of the driver's shape, so it cannot change when a saved driver is trained further
 
     @property
     def is_whole(self) -> bool:
@@ -61,6 +62,7 @@ LOOKS_BACK = Setting(
     0,
     4,
     "Earlier moments to compare with, 0.5 s apart. 0 sees only now, 1 shows what moves, more is harder to learn.",
+    fixed=True,
 )
 
 

@@ -1,4 +1,4 @@
-"""The six levels. Each one adds a single difficulty to the one before."""
+"""The levels. Each one adds a single difficulty to the one before."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ class Level:
     tracks: tuple[Track, ...]
     unseen_tracks: tuple[Track, ...] = ()
     obstacles: tuple[Obstacle, ...] = ()
+    rivals: int = 0  # other cars on the same road
 
 
 # The list starts on a straight, because the first point becomes the start line.
@@ -73,6 +74,13 @@ def _levels() -> dict[int, Level]:
                 "these tracks by heart?",
                 tuple(random_track(seed, 4.5) for seed in TRAINING_SEEDS),
                 unseen_tracks=tuple(random_track(seed, 4.5) for seed in UNSEEN_SEEDS),
+            ),
+            Level(
+                7,
+                "Traffic",
+                "Four cars share the curves, see each other and can collide. Whoever drives into another car is out.",
+                (curves,),
+                rivals=3,
             ),
         )
     }

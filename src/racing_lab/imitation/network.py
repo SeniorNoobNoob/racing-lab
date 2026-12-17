@@ -72,7 +72,7 @@ class NetworkImitator(Imitator):
         Setting("learning_rate", "Learning rate", 0.05, 0.0001, 2.0, "Size of one step downhill. Too high explodes."),
         Setting("momentum", "Momentum", 0.9, 0.0, 0.99, "Share of the last step that is kept."),
         Setting("batch", "Batch size", 64, 4, 1024, "Examples per step. Small batches are noisy but quick."),
-        Setting("neurons", "Neurons per layer", 32, 2, 128, "Size of both hidden layers. Try 2: it underfits."),
+        Setting("neurons", "Neurons per layer", 32, 2, 128, "Size of both hidden layers. Try 2: it underfits.", True),
     )
     metrics = (
         *Imitator.metrics,

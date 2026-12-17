@@ -25,6 +25,7 @@ class RunConfig:
     reward: str
     seed: int
     settings: dict[str, float]
+    start_from: str | None = None  # a saved run whose driver is trained further
 
     @classmethod
     def checked(cls, data: dict[str, Any]) -> RunConfig:
@@ -33,18 +34,22 @@ class RunConfig:
         if approach not in APPROACHES:
             raise ConfigError(f"Unknown approach. Choose one of: {', '.join(APPROACHES)}.")
         if data.get("level", 1) not in LEVELS:
-            raise ConfigError("Unknown level. Choose 1 to 6.")
+            raise ConfigError(f"Unknown level. Choose 1 to {max(LEVELS)}.")
         if data.get("reward", "progress") not in REWARDS:
             raise ConfigError(f"Unknown reward. Choose one of: {', '.join(REWARDS)}.")
         seed = data.get("seed", 1)
         if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**31:
             raise ConfigError("The seed must be a whole number from 0 to 2147483647.")
+        start_from = data.get("start_from")
+        if start_from is not None and not isinstance(start_from, str):
+            raise ConfigError("The run to start from must be a name.")
         return cls(
             approach=approach,
             level=data.get("level", 1),
             reward=data.get("reward", "progress"),
             seed=seed,
             settings=_checked_settings(approach, data.get("settings") or {}),
+            start_from=start_from,
         )
 
     def as_dict(self) -> dict[str, Any]:

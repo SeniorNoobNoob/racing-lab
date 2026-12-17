@@ -28,6 +28,11 @@
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
+  --series-4: #e8b92e;
+  --series-5: #c77dff;
+  --series-6: #ff8fb1;
+  --series-7: #9bd65b;
+  --series-8: #c9d1d9;
   --diverging-low: #dc3c3d;
   --diverging-middle: #efefef;
   --diverging-high: #257de0;
@@ -269,9 +274,15 @@ input[type="number"] {
   background: var(--sunken);
 }
 
-.pick:has(input:checked) {
+.pick:has(input:checked),
+.pick[aria-pressed="true"] {
   background: var(--sunken);
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+button.pick {
+  width: 100%;
+  text-align: left;
 }
 
 .pick:has(input:focus-visible) {
@@ -367,7 +378,8 @@ input[type="number"] {
   inset: 0;
 }
 
-.track canvas {
+.track canvas,
+.ghosts canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -937,5 +949,41 @@ th {
 
   .headline {
     font-size: 21px;
+  }
+}
+
+/* ---------- Race ---------- */
+.race-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.race-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 20px;
+}
+
+.standing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.standing li {
+  display: grid;
+  grid-template-columns: 1.6em 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .race-result {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

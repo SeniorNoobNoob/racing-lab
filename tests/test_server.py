@@ -12,6 +12,7 @@ import pytest
 from racing_lab.registry import APPROACHES
 from racing_lab.server.app import create_server
 from racing_lab.training.runs import RunStore
+from racing_lab.world.levels import LEVELS
 
 LOCAL = {"X-Racing-Lab": "1"}
 
@@ -51,7 +52,7 @@ def test_catalog_describes_every_approach(port):
 
     assert [a["id"] for a in catalog["approaches"]] == list(APPROACHES)
     assert all(a["chapters"] and a["steps"] and a["experiments"] for a in catalog["approaches"])
-    assert len(catalog["levels"]) == 6
+    assert len(catalog["levels"]) == len(LEVELS)
 
 
 @pytest.mark.parametrize("approach", APPROACHES)
@@ -73,12 +74,15 @@ def test_training_can_be_started_and_questioned(port):
     assert request(port, "POST", "/api/explain", {}, LOCAL)[0] == 200
     assert request(port, "POST", "/api/track", {"track": 0, "unseen": False}, LOCAL)[0] == 200
     status, levels, _ = request(port, "POST", "/api/all-levels", {}, LOCAL)
-    assert [row["level"] for row in levels] == [1, 2, 3, 4, 5, 6]
+    assert [row["level"] for row in levels] == list(LEVELS)
 
 
 @pytest.mark.parametrize(
     ("path", "body", "headers", "expected"),
     [
+        ("/api/race", {"runs": ["only-one"]}, LOCAL, 400),
+        ("/api/race", {"runs": ["no", "such-run"]}, LOCAL, 404),
+        ("/api/race", {"runs": ["a", "b"], "track": 99}, LOCAL, 400),
         ("/api/start", {"approach": "ppo"}, {}, 403),
         ("/api/start", {"approach": "ppo"}, LOCAL | {"Host": "evil.example"}, 403),
         ("/api/start", {"approach": "magic"}, LOCAL, 400),

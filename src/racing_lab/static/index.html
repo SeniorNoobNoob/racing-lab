@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Racing Lab</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/app.css?v=2">
-    <script type="module" src="/js/main.js?v=2"></script>
+    <link rel="stylesheet" href="/app.css?v=3">
+    <script type="module" src="/js/main.js?v=3"></script>
   </head>
   <body>
     <header class="top">
@@ -14,6 +14,7 @@
       <form id="setup" class="sentence" aria-label="Choose a training"></form>
       <nav aria-label="Pages">
         <button type="button" data-page="train" aria-pressed="true">Lab</button>
+        <button type="button" data-page="race" aria-pressed="false">Race</button>
         <button type="button" data-page="compare" aria-pressed="false">Compare</button>
         <button type="button" data-page="learn" aria-pressed="false">Learn</button>
       </nav>
@@ -66,6 +67,7 @@
       <section id="timeline" class="timeline" aria-label="Learning curve" hidden></section>
     </main>
 
+    <main id="page-race" class="page" hidden></main>
     <main id="page-compare" class="page" hidden></main>
     <main id="page-learn" class="page" hidden></main>
     <noscript>This app needs JavaScript.</noscript>

@@ -4,6 +4,14 @@ Newest first.
 
 ## 2026-12-17
 
+**Who drives into somebody crashes, who is hit goes on.** Drivers only see forwards and to the side. If both crashed, the one in front would be punished for something it could not see.
+
+**As many heats as drivers.** The front of the grid is an advantage, so everybody starts once from every place, and the average place decides. A crash costs time instead of ending the race, and a car that stands still for 3 seconds counts as crashed, because it would block the others.
+
+**Traffic is the same driver four times.** On level 7, each driver trains among copies of itself. PPO, three seeds, 200 updates: at the end 42 to 67 % of the test drives finished, with “Looks back” at 1 it was 67 to 75 %. The instructor ignores other cars, so imitators learn nothing about traffic.
+
+**Training further keeps the knowledge, not the optimizer.** The driver's shape (memory, neurons, population) is fixed. Memories of old experience start empty.
+
 **SAC learns from less driving, PPO ends up faster and steadier.** Three seeds each. Moving obstacles: every car first finished after 0.5 to 0.9 million steps with SAC and 1.8 to 2.4 million with PPO, but SAC lost it again within a million steps. Hairpins after about 0.6 million steps: best laps of 27.1 to 28.5 s with SAC, 26.6 to 27.0 s with PPO. A learning rate of 0.002 with two lessons per step was the best mix of quick and steady among those tried.
 
 **Memory shows changes, not old values.** "Looks back" adds how much each sensor value has changed in half a second. PPO on moving obstacles, three seeds, 300 updates: every car first finished after 220, 170 and 150 updates with one earlier moment, against 230, 220 and 290 without memory. Two moments were worse and never got there, neither as changes nor, on two of three seeds, as plain old values. It is off by default, so saved runs stay valid.

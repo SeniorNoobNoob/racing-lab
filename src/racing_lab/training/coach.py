@@ -20,18 +20,20 @@ class Hint:
     text: str
 
 
-def advise(history: list[dict[str, Any]], evaluations: list[dict[str, Any]]) -> list[Hint]:
+def advise(history: list[dict[str, Any]], evaluations: list[dict[str, Any]], is_fresh: bool = True) -> list[Hint]:
     """Everything worth saying about the run so far, most important first."""
-    return _about_driving(evaluations) + (_about_learning(history) if history else [])
+    return _about_driving(evaluations, is_fresh) + (_about_learning(history) if history else [])
 
 
-def _about_driving(evaluations: list[dict[str, Any]]) -> list[Hint]:
+def _about_driving(evaluations: list[dict[str, Any]], is_fresh: bool) -> list[Hint]:
     if not evaluations:
         return []
     last, known = evaluations[-1], evaluations[-1]["known"]
     hints = []
     if last["update"] == 0:
-        return [Hint("info", "Untrained", "This is the driver before it has learned anything.")]
+        if is_fresh:
+            return [Hint("info", "Untrained", "This is the driver before it has learned anything.")]
+        return [Hint("info", "Trained before", "This is what the saved driver can do here without further training.")]
     if known["progress"] < 0.05 and known["crashed"] < 0.5 and last["update"] >= PATIENCE:
         hints.append(
             Hint("warning", "Parked", "The cars barely move and do not crash. Does the reward really ask for driving?")

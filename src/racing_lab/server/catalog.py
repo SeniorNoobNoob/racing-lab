@@ -65,6 +65,7 @@ def _level(level: Level) -> dict[str, Any]:
     return {
         "number": level.number,
         "name": level.name,
+        "rivals": level.rivals,
         "lesson": level.lesson,
         "tracks": [_track(t) for t in level.tracks],
         "unseen_tracks": [_track(t) for t in level.unseen_tracks],

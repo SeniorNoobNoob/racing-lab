@@ -199,6 +199,7 @@ class Neat(Approach):
         self.duration = int(options["duration"])
         self.race = workshop.build_race(self.population * self.cars_each)
         self.chance = Random(workshop.seed)
+        self.next_neuron = FIRST_NEW
         self.neuron_for: dict[Pair, int] = {}  # which neuron was put into which connection, the same for everybody
         self.species: list[Species] = []
         self.tolerance = 1.0  # difference up to which two networks belong to the same species; adjusts itself
@@ -329,7 +330,10 @@ class Neat(Approach):
         if not free:
             return
         source, target = pair = self.chance.choice(free)
-        new = self.neuron_for.setdefault(pair, FIRST_NEW + len(self.neuron_for))
+        if pair not in self.neuron_for:
+            self.neuron_for[pair] = self.next_neuron
+            self.next_neuron += 1
+        new = self.neuron_for[pair]
         genome[source, new] = Gene(1.0)
         genome[new, target] = Gene(genome[pair].weight)
         genome[pair] = Gene(genome[pair].weight, enabled=False)
@@ -364,6 +368,9 @@ class Neat(Approach):
         return {"champion": torch.tensor(rows, dtype=torch.float32)}
 
     def import_state(self, state: dict[str, Tensor]) -> None:
-        """Restore the champion."""
+        """Restore the champion. Further training starts with a population of its copies."""
         rows = state["champion"].tolist()
         self._crown({(int(a), int(b)): Gene(weight, bool(enabled)) for a, b, weight, enabled in rows})
+        self.genomes = [self.champion] * self.population
+        self.next_neuron = max(FIRST_NEW, 1 + max(layers_of(self.champion)))
+        self.neuron_for, self.species = {}, []

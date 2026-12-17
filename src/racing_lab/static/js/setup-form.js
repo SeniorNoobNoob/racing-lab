@@ -1,6 +1,8 @@
 /* The sentence at the top: "Teach … to drive …". The choices open below the words. */
 
-import { el, svg } from "./dom.js";
+import { get } from "./api.js";
+import { el, lap, percent, svg } from "./dom.js";
+import { runTime } from "./race-page.js";
 
 const GOAL = {
   "No learning": "No learning",
@@ -52,6 +54,10 @@ export class SetupForm {
 
     const [approachButton, approachBox] = opener("choose-approach", "", 780, this.#approaches());
     const [levelButton, levelBox] = opener("choose-level", "", 660, this.#levels());
+    this.starts = el("div", { class: "options" });
+    const [startButton, startBox] = opener("choose-start", "a new driver", 440, this.starts);
+    startBox.addEventListener("beforetoggle", (event) => event.newState === "open" && this.#showStarts());
+    this.startChoice = startButton;
     const [optionsButton, optionsBox] = opener(
       "choose-options",
       "Options",
@@ -71,12 +77,14 @@ export class SetupForm {
       ),
     );
     optionsButton.classList.remove("choice");
-    Object.assign(this, { approachButton, levelButton, boxes: [approachBox, levelBox, optionsBox] });
+    Object.assign(this, { approachButton, levelButton, boxes: [approachBox, levelBox, startBox, optionsBox] });
     form.replaceChildren(
       el("span", {}, "Teach"),
       approachButton,
       el("span", {}, "to drive"),
       levelButton,
+      el("span", {}, "with"),
+      startButton,
       this.startButton,
       optionsButton,
       this.error,
@@ -136,17 +144,63 @@ export class SetupForm {
     return this.catalog.levels.find((l) => l.number === Number(this.form.elements.level.value));
   }
 
+  /** Saved drivers of this approach that can be trained further. */
+  async #showStarts() {
+    const pick = (run, title, text) => {
+      const isChosen = this.startFrom === (run?.id ?? null);
+      const choose = () => {
+        this.#startWith(run?.id ?? null, run?.config);
+        this.starts.closest("[popover]").hidePopover();
+      };
+      return el(
+        "button",
+        { type: "button", class: "pick", "aria-pressed": String(isChosen), onclick: choose },
+        el("strong", {}, title),
+        el("small", {}, text),
+      );
+    };
+    const fresh = pick(null, "A new driver", "Starts from nothing.");
+    this.starts.replaceChildren(fresh);
+    try {
+      const runs = (await get("/api/runs")).filter((run) => run.config.approach === this.approach.id);
+      const level = (run) => this.catalog.levels.find((l) => l.number === run.config.level).name;
+      this.starts.replaceChildren(
+        fresh,
+        ...runs.map((run) => {
+          const { finished, mean_lap: time } = run.last.known;
+          return pick(run, `Saved driver from ${level(run)}`, `${runTime(run.id)}. ${percent(finished)} finish, ${lap(time)} per lap.`);
+        }),
+      );
+    } catch (error) {
+      this.starts.append(el("p", { class: "error" }, error.message));
+    }
+  }
+
+  /** Train a saved driver further, or start with a new one (null). Its shape cannot change any more. */
+  #startWith(id, config = null) {
+    this.startFrom = id;
+    this.startChoice.textContent = id ? `the driver of ${runTime(id)}` : "a new driver";
+    if (config) this.#showApproach({ ...config, reward: this.form.elements.reward?.value ?? config.reward });
+    for (const { key, fixed } of this.approach.settings) {
+      if (fixed) this.form.querySelector(`#set-${key}`).disabled = id !== null;
+    }
+  }
+
   /** Select an approach and a level and show their default settings, or the given ones. */
   choose(approach, level, given = null) {
     this.form.elements.approach.value = approach;
     this.form.elements.level.value = String(level);
     if (given) this.seed.value = given.seed;
     this.#showApproach(given);
+    this.#startWith(given?.start_from ?? null);
     this.#showChoice();
   }
 
   #changed(group) {
-    if (group === "approach") this.#showApproach();
+    if (group === "approach") {
+      this.#showApproach();
+      this.#startWith(null); // a saved driver belongs to its approach
+    }
     if (group !== "reward") this.#showChoice();
   }
 
@@ -201,6 +255,7 @@ export class SetupForm {
       reward: this.approach.uses_reward ? this.form.elements.reward.value : "progress",
       seed: this.seed.valueAsNumber,
       settings,
+      start_from: this.startFrom,
     };
   }
 }

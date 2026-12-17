@@ -200,3 +200,4 @@ class Dqn(Approach):
         """Restore the network and copy it to the target network. Memory and optimizer start fresh."""
         self.network.load_state_dict(state)
         self.target.load_state_dict(state)
+        self.updates = int(self.explore_updates)  # it already knows something, so no long phase of random driving

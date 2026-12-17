@@ -10,9 +10,11 @@ A car sees nine distances and its own speed, and if you like, how they have just
 - **Explain one update:** walks through a real update in three steps: drive, judge, change.
 - **Look inside:** neurons, weights, Q-values, tree questions or nearest memories behind the current decision.
 - **Understand:** every approach has a lesson, every setting and curve has an explanation, and the real code is one click away. A coach says in words what the numbers mean.
-- **Compare:** saved runs race each other as ghosts.
+- **Train further:** take a saved driver to another track instead of starting from nothing.
+- **Race:** up to eight saved drivers on one track. They see each other, can collide, and are ranked over several heats.
+- **Compare:** learning curves of saved runs, and their test drives as ghosts.
 
-The lessons link to the matching chapters of [Machine Learning Explained in 27 Minutes](https://www.youtube.com/watch?v=w073xC1JBos) by Codist. The many parallel cars, the distance sensors, the six levels and PPO come from the Circle Dot project.
+The lessons link to the matching chapters of [Machine Learning Explained in 27 Minutes](https://www.youtube.com/watch?v=w073xC1JBos) by Codist. The many parallel cars, the distance sensors, the first six levels and PPO come from the Circle Dot project.
 
 ## Run locally
 
@@ -21,6 +23,7 @@ Needs [uv](https://docs.astral.sh/uv/). It installs everything else, including t
 ```sh
 uv run racing-lab                                    # open the app on http://127.0.0.1:8765
 uv run racing-lab train ppo --level 3 --minutes 2    # train without a browser
+uv run racing-lab train ppo --level 3 --from RUN_ID  # train a saved driver further
 uv run racing-lab exam RUN_ID                        # drive a saved model on all levels
 ```
 
@@ -58,7 +61,7 @@ src/racing_lab/
   world/        tracks, car physics, sensors, rewards, levels, instructor. Nothing learns here.
   approaches/   rules, evolution, NEAT, Q-table, DQN, REINFORCE, PPO, SAC: one file each
   imitation/    linear regression, nearest neighbours, random forest, neural network by hand
-  training/     training loop, test drives, saved runs, coach, live show, story of one update
+  training/     training loop, test drives, saved runs, coach, live show, story of one update, races
   analysis/     decision map, k-means and PCA
   lessons/      all texts of the app (TOML)
   server/       HTTP only
@@ -80,6 +83,7 @@ How the parts work together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why i
 | 4 Obstacles | the best line is blocked |
 | 5 Moving obstacles | the same spot is not always free |
 | 6 Unknown tracks | training on 12 tracks, test on 8 others |
+| 7 Traffic | four cars share the road and can collide |
 
 ## What to expect
 

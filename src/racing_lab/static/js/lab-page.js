@@ -170,7 +170,7 @@ export class LabPage {
       experiment(
         "all-levels",
         "Can it drive elsewhere?",
-        "Sends the current driver to all six levels, even those it has never trained on.",
+        "Sends the current driver to every level, even those it has never trained on.",
         "Test on all levels",
         levelTable,
       ),

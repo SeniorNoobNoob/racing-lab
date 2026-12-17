@@ -17,9 +17,11 @@ from typing import Any
 import torch
 from torch import Tensor
 
-from racing_lab.training.config import RunConfig
+from racing_lab.approaches.base import Approach
+from racing_lab.registry import APPROACHES
+from racing_lab.training.config import ConfigError, RunConfig
 from racing_lab.training.evaluate import Evaluation
-from racing_lab.training.trainer import Trainer, Update
+from racing_lab.training.trainer import Trainer, Update, build_approach
 
 __all__ = ["RunError", "RunRecorder", "RunStore"]
 
@@ -129,3 +131,23 @@ class RunStore:
     def model(self, run_id: str) -> dict[str, Tensor]:
         """What the approach had learned. Only plain tensors are read, never code."""
         return torch.load(self._folder(run_id) / "model.pt", weights_only=True)
+
+    def driver(self, run_id: str) -> tuple[RunConfig, Approach]:
+        """The saved driver, ready to drive."""
+        config = RunConfig.checked(self.load(run_id)["config"])
+        approach = build_approach(config, torch.device("cpu"))
+        approach.import_state(self.model(run_id))
+        return config, approach
+
+    def knowledge_for(self, config: RunConfig) -> dict[str, Tensor] | None:
+        """What the driver that `config` wants to start from has learned. None if it starts from nothing."""
+        if config.start_from is None:
+            return None
+        saved = RunConfig.checked(self.load(config.start_from)["config"])
+        if saved.approach != config.approach:
+            raise ConfigError("A saved driver can only be trained further with its own approach.")
+        for setting in APPROACHES[config.approach].settings:
+            if setting.fixed and saved.settings[setting.key] != config.settings[setting.key]:
+                value = saved.settings[setting.key]
+                raise ConfigError(f"This driver was built with “{setting.label}” at {value}. That cannot change now.")
+        return self.model(config.start_from)

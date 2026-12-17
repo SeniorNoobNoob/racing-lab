@@ -15,6 +15,7 @@ from racing_lab.world.sensors import (
     FEATURES,
     MIDDLE,
     MOMENT_STEPS,
+    SENSOR_ANGLES,
     SENSOR_RANGE,
     distances_to_discs,
     distances_to_walls,
@@ -193,3 +194,31 @@ def test_evening_out_removes_the_advantage_of_an_easy_track():
     race = Race(LEVELS[6].tracks[:2], (), REWARDS["progress"], 4, 1, CPU)
 
     assert race.even_out(torch.tensor([10.0, 1.0, 12.0, 3.0])).tolist() == [5.5, 5.5, 7.5, 7.5]
+
+
+def test_cars_on_a_shared_road_see_each_other_and_the_one_behind_crashes():
+    race = Race(LEVELS[2].tracks, (), REWARDS["progress"], 3, 1, CPU, random_start=False, rivals=1, grid=True)
+    front = race.position[0] + 5 * torch.stack((race.heading[0].cos(), race.heading[0].sin()))
+    race.position[1], race.heading[1] = front, race.heading[0]
+    ahead = SENSOR_ANGLES.index(0)
+
+    assert float(race.observe()[0, ahead]) * SENSOR_RANGE == pytest.approx(4, abs=0.01)
+
+    race.position[1] = race.position[0] + 0.3 * (front - race.position[0])
+    race.attempt += 100
+    crashed = race.step(torch.zeros(3, 2)).crashed
+
+    assert crashed.tolist() == [True, False, False]  # the third car has no rival, its group is not full
+    assert race.out.tolist() == [True, False, False]
+
+
+def test_put_back_car_stands_on_the_road_and_is_in_the_race_again():
+    race = Race(LEVELS[2].tracks, (), REWARDS["progress"], 2, 1, CPU, random_start=False, rivals=1, grid=True)
+    race.position[0] += 100
+    race.step(torch.zeros(2, 2))
+
+    race.put_back(torch.tensor([True, False]))
+
+    assert not race.out.any()
+    assert float(race.speed[0]) == 0
+    assert float(race.locate()[1][0].abs()) < 0.5

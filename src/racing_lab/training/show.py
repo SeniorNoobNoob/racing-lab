@@ -52,6 +52,7 @@ class Show:
             torch.device("cpu"),
             random_start=False,
             looks_back=looks_back,
+            rivals=CARS - 1 if level.rivals else 0,  # on a level with traffic, everybody on screen is part of it
         )
         self.steps = 0
         self.phase = [WAITING] * CARS
@@ -65,8 +66,9 @@ class Show:
         """Move all cars by 0.1 s. Returns positions, what each car sees, finished laps and ended attempts."""
         self._release_next_car()
         self.race.clock.fill_(self.steps * SECONDS_PER_STEP)  # all cars meet the same moving obstacles
-        seen = self.race.observe()
         driving = torch.tensor([phase == DRIVING for phase in self.phase])
+        self.race.out = ~driving
+        seen = self.race.observe()
         actions = torch.where(driving[:, None], approach.act(seen), torch.tensor([0.0, -1.0]))
         result = self.race.step(actions)
         self.race.speed = torch.where(driving & ~result.crashed, self.race.speed, 0.0)

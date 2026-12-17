@@ -4,7 +4,7 @@ import { el } from "./dom.js";
 
 const ROLES = [
   "road", "road-edge", "kerb", "car", "car-followed", "on-road", "wreck", "ink", "ink-soft",
-  "map-low", "map-middle", "map-high", "map-faint", "map-strong", "series-1", "series-2", "series-3",
+  "map-low", "map-middle", "map-high", "map-faint", "map-strong", "series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8",
 ];
 const KERB_RADIUS = 20; // metres; tighter bends get a red and white kerb
 

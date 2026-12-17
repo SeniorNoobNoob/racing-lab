@@ -19,7 +19,7 @@ from racing_lab.server.app import create_server
 from racing_lab.training.config import ConfigError, RunConfig
 from racing_lab.training.evaluate import Score, evaluate
 from racing_lab.training.runs import RunError, RunRecorder, RunStore
-from racing_lab.training.trainer import Trainer, build_approach
+from racing_lab.training.trainer import Trainer
 from racing_lab.world.levels import LEVELS
 from racing_lab.world.rewards import REWARDS
 
@@ -33,9 +33,11 @@ def _describe(score: Score) -> str:
     return f"{score.progress:5.0%} of the lap | {score.finished:4.0%} finish | {lap}"
 
 
-def train(config: RunConfig, folder: Path, minutes: float, device: str) -> None:
+def train(
+    config: RunConfig, folder: Path, minutes: float, device: str, knowledge: dict[str, torch.Tensor] | None = None
+) -> None:
     """Train for a fixed time without a browser and save the run to `folder`. Used by the cloud job, too."""
-    trainer = Trainer(config, torch.device(device))
+    trainer = Trainer(config, torch.device(device), knowledge)
     recorder = RunRecorder(folder, trainer)
     evaluation = trainer.first_test()
     recorder.test_drive(evaluation)
@@ -50,9 +52,7 @@ def train(config: RunConfig, folder: Path, minutes: float, device: str) -> None:
 
 
 def _exam(store: RunStore, run_id: str) -> None:
-    config = RunConfig.checked(store.load(run_id)["config"])
-    approach = build_approach(config, torch.device("cpu"))
-    approach.import_state(store.model(run_id))
+    config, approach = store.driver(run_id)
     print(f"{config.approach}, trained on level {config.level}")
     for level in LEVELS.values():
         result = evaluate(approach, level)
@@ -102,6 +102,7 @@ def _parser() -> argparse.ArgumentParser:
     training.add_argument("--level", type=int, choices=LEVELS, default=1)
     training.add_argument("--reward", choices=REWARDS, default="progress")
     training.add_argument("--seed", type=int, default=1)
+    training.add_argument("--from", dest="start_from", metavar="RUN_ID", help="train this saved driver further")
     training.add_argument("--minutes", type=float, default=1.0)
     training.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     training.add_argument("--set", type=_setting, action="append", default=[], metavar="NAME=NUMBER")
@@ -126,9 +127,10 @@ def main(arguments: list[str] | None = None) -> None:
                     "reward": options.reward,
                     "seed": options.seed,
                     "settings": dict(options.set),
+                    "start_from": options.start_from,
                 }
             )
-            train(config, store.new_folder(config), options.minutes, options.device)
+            train(config, store.new_folder(config), options.minutes, options.device, store.knowledge_for(config))
         elif options.command == "exam":
             _exam(store, options.run)
         else:
