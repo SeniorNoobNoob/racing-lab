@@ -81,6 +81,8 @@ def test_training_can_be_started_and_questioned(port):
     ("path", "body", "headers", "expected"),
     [
         ("/api/race", {"runs": ["only-one"]}, LOCAL, 400),
+        ("/api/camp", {"approaches": ["ppo"], "minutes": 1, "steps": 5}, LOCAL, 400),
+        ("/api/camp", {"approaches": ["magic"], "minutes": 1}, LOCAL, 400),
         ("/api/race", {"runs": ["no", "such-run"]}, LOCAL, 404),
         ("/api/race", {"runs": ["a", "b"], "track": 99}, LOCAL, 400),
         ("/api/start", {"approach": "ppo"}, {}, 403),

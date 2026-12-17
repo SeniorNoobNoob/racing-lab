@@ -22,7 +22,7 @@ const HINT_ICONS = {
 /** The state of the driver in one sentence. */
 function describe({ known }) {
   if (known.finished === 1) return `Every car finishes. Best lap ${lap(known.best_lap)}`;
-  if (known.finished > 0) return `${Math.round(known.finished * 12)} of 12 test drives finish the lap`;
+  if (known.finished > 0) return `${percent(known.finished)} of the test drives finish the lap`;
   if (known.progress < 0.03) return known.crashed > 0.5 ? "The cars crash right away" : "They have not found the gas pedal yet";
   return `The cars get ${percent(known.progress)} of the way round`;
 }
@@ -99,18 +99,20 @@ export class LabPage {
   #chosen(approach, level) {
     byId("tab-lesson").replaceChildren(lessonView(approach));
     this.#try(async () => byId("tab-code").replaceChildren(...(await codeView(approach))));
-    if (!this.config) this.view.show(level.tracks[0], level.obstacles);
+    if (!this.config) this.view.show(level.tracks[0]);
   }
 
   #showLevel() {
     const level = this.#level();
     const unseen = level.unseen_tracks.slice(0, 3).map((_, i) => [`unseen-${i}`, `unseen ${i + 1}`]);
-    const known = level.tracks.slice(0, 3).map((_, i) => [`known-${i}`, `training ${i + 1}`]);
+    const known = level.tracks
+      .slice(0, 5)
+      .map((t, i) => [`known-${i}`, t.name.startsWith("Random") ? `training ${i + 1}` : t.name]);
     byId("track-select").replaceChildren(
       ...[...known, ...unseen].map(([value, name]) => el("option", { value }, name)),
     );
     byId("track-choice").hidden = known.length + unseen.length === 1;
-    this.view.show(level.tracks[0], level.obstacles);
+    this.view.show(level.tracks[0]);
   }
 
   #track() {
@@ -124,7 +126,7 @@ export class LabPage {
     this.player.clear();
     this.timeline.live();
     byId("past").hidden = true;
-    this.view.show((unseen ? level.unseen_tracks : level.tracks)[track], level.obstacles);
+    this.view.show((unseen ? level.unseen_tracks : level.tracks)[track]);
     this.#try(() => post("/api/track", { track, unseen }));
     this.#showTransport();
     this.#colourRoad();
@@ -200,6 +202,7 @@ export class LabPage {
       evaluation: () => {
         this.evaluations.push(message.evaluation);
         this.hints = message.hints;
+        this.records = message.records;
         this.timeline.set(this.evaluations);
         this.#showTexts();
         this.#drawNumbers();
@@ -209,15 +212,15 @@ export class LabPage {
     handlers[message.kind]?.();
   }
 
-  #snapshot({ status, run, config, history, evaluations, hints }) {
-    const isNewRun = run !== this.run;
-    Object.assign(this, { run, config, history, evaluations, hints });
+  #snapshot({ status, run, config, history, evaluations, hints, records, started }) {
+    const isNewRun = started !== this.started; // the same run counts again when it is trained further
+    Object.assign(this, { run, config, history, evaluations, hints, records, started });
     if (config && isNewRun) {
       this.story.close();
       this.player.clear();
       this.timeline.live();
       byId("past").hidden = true;
-      this.form.choose(config.approach, config.level, config);
+      this.form.choose(config.approach, config.level, config, run);
       this.#showLevel();
       this.#prepareCharts();
       for (const { result } of this.tests) result.replaceChildren();
@@ -236,7 +239,6 @@ export class LabPage {
     this.status = status;
     byId("pause").textContent = status.state === "paused" ? "Resume learning" : "Pause learning";
     press(byId("pace"), "pace", status.pace);
-    this.form.startButton.textContent = this.config ? "Start new" : "Start";
     this.#showTransport();
     this.#showTexts();
   }
@@ -271,12 +273,21 @@ export class LabPage {
       return;
     }
     byId("headline").textContent = state === "failed" ? "The learning stopped" : newest ? describe(newest) : "Off we go";
-    byId("subline").textContent = explanations[state];
+    byId("subline").textContent = explanations[state] + this.#recordText();
     // While everybody finishes, warnings about the learning itself are details for the Numbers panel.
     const isFine = newest?.known.finished === 1 && !newest.unseen;
     const warning = !isFine && this.hints.find((h) => h.tone === "warning" && h.title !== "Overfitting");
     byId("advice").hidden = !warning || state === "failed";
     if (warning) byId("advice").replaceChildren(el("strong", {}, `${warning.title}. `), warning.text);
+  }
+
+  /** The fastest lap anybody has ever driven on this course. Courses made of many tracks have none. */
+  #recordText() {
+    const record = this.records?.[this.config.level];
+    if (!record) return "";
+    const holder = this.catalog.approaches.find((a) => a.id === record.approach).name;
+    const time = `${record.lap.toFixed(2)} s`;
+    return record.run === this.run ? ` This driver holds the course record: ${time}.` : ` Course record: ${time} by ${holder}.`;
   }
 
   // ---- Looking back ----

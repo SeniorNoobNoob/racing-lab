@@ -222,3 +222,14 @@ def test_put_back_car_stands_on_the_road_and_is_in_the_race_again():
     assert not race.out.any()
     assert float(race.speed[0]) == 0
     assert float(race.locate()[1][0].abs()) < 0.5
+
+
+def test_every_track_of_all_courses_keeps_its_own_obstacles():
+    level = LEVELS[8]
+    race = Race(level.tracks, level.obstacles, REWARDS["progress"], len(level.tracks), 1, CPU)
+
+    on_the_road = (race.obstacles().abs().amax(-1) < 1000).sum(1).tolist()
+
+    assert on_the_road == [0, 0, 0, 6, 5, 0, 0, 0, 0, 0]
+    assert [level.course_of(track) for track in range(6)] == [1, 2, 3, 4, 5, None]
+    assert demonstrate(race).isfinite().all()

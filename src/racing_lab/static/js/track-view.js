@@ -4,7 +4,7 @@ import { el } from "./dom.js";
 
 const ROLES = [
   "road", "road-edge", "kerb", "car", "car-followed", "on-road", "wreck", "ink", "ink-soft",
-  "map-low", "map-middle", "map-high", "map-faint", "map-strong", "series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8",
+  "map-low", "map-middle", "map-high", "map-faint", "map-strong", "series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8", "series-9", "series-10", "series-11", "series-12",
 ];
 const KERB_RADIUS = 20; // metres; tighter bends get a red and white kerb
 
@@ -62,9 +62,8 @@ export class TrackView {
     darkMode.addEventListener("change", () => this.#paintGround());
   }
 
-  show(track, obstacles) {
+  show(track) {
     this.track = track;
-    this.obstacles = obstacles;
     this.map = null;
     this.outline = { left: smooth(track.left), right: smooth(track.right) };
     this.#resize();
@@ -218,7 +217,7 @@ export class TrackView {
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.setTransform(...this.transform);
-    for (const { base, normal, side, sway, period } of this.obstacles) {
+    for (const { base, normal, side, sway, period } of this.track.obstacles) {
       const offset = side + sway * Math.sin((seconds * 2 * Math.PI) / period);
       this.dot(base[0] + offset * normal[0], base[1] + offset * normal[1], this.obstacleRadius, palette.kerb);
       this.dot(base[0] + offset * normal[0], base[1] + offset * normal[1], this.obstacleRadius * 0.5, palette["on-road"]);

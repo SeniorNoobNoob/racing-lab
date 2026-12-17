@@ -8,8 +8,9 @@ import pytest
 import torch
 
 from racing_lab.registry import APPROACHES
+from racing_lab.training.camp import Budget, Camp
 from racing_lab.training.config import ConfigError
-from racing_lab.training.grand_prix import race_drivers
+from racing_lab.training.grand_prix import CHAMPIONSHIP, championship, race_drivers
 from racing_lab.training.runs import RunRecorder, RunStore
 from racing_lab.training.trainer import Trainer, build_approach
 from racing_lab.world.levels import LEVELS
@@ -57,3 +58,49 @@ def test_a_saved_driver_keeps_its_shape_and_approach(tmp_path, small_config):
         store.knowledge_for(replace(small_config("ppo", looks_back=1), start_from=run))
     with pytest.raises(ConfigError, match="own approach"):
         store.knowledge_for(replace(small_config("sac"), start_from=run))
+
+
+def test_same_course_continues_the_run_and_another_one_branches_off(tmp_path, small_config):
+    store = RunStore(tmp_path)
+    run = saved(store, small_config("ppo"))
+    before = store.load(run)
+
+    recorder = store.open(replace(small_config("ppo"), start_from=run))
+    recorder.test_drive(recorder.trainer.first_test())
+    recorder.update(recorder.trainer.advance(always_test=True))
+    after = store.load(run)
+    other = store.open(replace(small_config("ppo", level=2), start_from=run))
+
+    assert recorder.folder.name == run
+    assert [row["update"] for row in after["history"]] == [1, 2]
+    assert [e["update"] for e in after["evaluations"]] == [1, 2]
+    assert after["history"][-1]["steps"] == 2 * before["history"][-1]["steps"]
+    assert other.folder.name != run
+    assert other.trainer.config.start_from == run
+
+
+def test_best_version_is_kept_when_the_driver_gets_worse(tmp_path, small_config):
+    store = RunStore(tmp_path)
+    run = saved(store, small_config("rules"))
+    recorder = store.open(replace(small_config("rules"), start_from=run))
+    good = recorder.best
+
+    recorder.trainer.approach.act = lambda observations: torch.ones(len(observations), 2)  # only drives in circles
+    recorder.update(recorder.trainer.advance(always_test=True))
+
+    assert good["known"]["finished"] == 1
+    assert store.load(run)["best"] == good
+    assert store.records()[1]["lap"] == good["best_laps"][0]
+
+
+def test_camp_trains_everybody_and_the_championship_ranks_them(tmp_path, small_config):
+    camp = Camp(RunStore(tmp_path))
+
+    camp.start([small_config("rules", level=8), small_config("ppo", level=8)], Budget(steps=2000))
+    camp._thread.join()
+    pupils = camp.status()["pupils"]
+    result = championship([camp.store.driver(p["run"])[1] for p in pupils], laps=1)
+
+    assert [p["state"] for p in pupils] == ["done", "done"]
+    assert len(result["races"]) == len(CHAMPIONSHIP)
+    assert result["results"][0]["driver"] == 0  # rules beat a driver with hardly any training

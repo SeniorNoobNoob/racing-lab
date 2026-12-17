@@ -153,7 +153,7 @@ export class ComparePage {
     this.chart.card.hidden = entries.length === 0;
     if (!entries.length) return;
     const level = this.catalog.levels.find((l) => l.number === entries[0].run.config.level);
-    this.view.show(level.tracks[0], level.obstacles);
+    this.view.show(level.tracks[0]);
     this.start = performance.now();
     this.legend.replaceChildren(
       ...entries.map((c, i) =>

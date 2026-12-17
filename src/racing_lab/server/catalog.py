@@ -49,9 +49,19 @@ def catalog() -> dict[str, Any]:
 
 
 def _level(level: Level) -> dict[str, Any]:
-    track = level.tracks[0]
+    return {
+        "number": level.number,
+        "name": level.name,
+        "rivals": level.rivals,
+        "lesson": level.lesson,
+        "tracks": [_track(t, level) for t in level.tracks],
+        "unseen_tracks": [_track(t, level) for t in level.unseen_tracks],
+    }
+
+
+def _track(track: Track, level: Level) -> dict[str, Any]:
     obstacles = []
-    for obstacle in level.obstacles:
+    for obstacle in (*track.obstacles, *level.obstacles):
         station = round(obstacle.lap_share * STATIONS) % STATIONS
         obstacles.append(
             {
@@ -63,23 +73,12 @@ def _level(level: Level) -> dict[str, Any]:
             }
         )
     return {
-        "number": level.number,
-        "name": level.name,
-        "rivals": level.rivals,
-        "lesson": level.lesson,
-        "tracks": [_track(t) for t in level.tracks],
-        "unseen_tracks": [_track(t) for t in level.unseen_tracks],
-        "obstacles": obstacles,
-    }
-
-
-def _track(track: Track) -> dict[str, Any]:
-    return {
         "name": track.name,
         "length": round(track.length),
         "centre": _points(track.centre),
         "left": _points(track.left_wall),
         "right": _points(track.right_wall),
+        "obstacles": obstacles,
     }
 
 

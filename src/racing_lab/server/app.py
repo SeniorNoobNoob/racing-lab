@@ -8,7 +8,10 @@ GET  /api/runs/<id>/replays/<update>      recorded test drives
 POST /api/start, /api/control, /api/pace  control the training
 POST /api/explain                         do one update and tell its story
 POST /api/track                           choose the track of the live show
-POST /api/race                            let saved drivers race each other
+POST /api/race                            let saved drivers race each other, on one course or on all
+GET  /api/records                         fastest lap of every course
+GET  /api/camp                            how far the training camp is
+POST /api/camp, /api/camp/stop            train several approaches with the same budget
 POST /api/inspect, /api/policy-map, /api/situations, /api/all-levels   ask the current driver
 """  # noqa: D205, D415
 
@@ -26,11 +29,14 @@ import torch
 
 from racing_lab.analysis.policy_map import policy_map
 from racing_lab.analysis.situations import find_situations
+from racing_lab.approaches.base import LOOKS_BACK
 from racing_lab.lessons import source_code
+from racing_lab.registry import APPROACHES
 from racing_lab.server.catalog import catalog
+from racing_lab.training.camp import Budget, Camp
 from racing_lab.training.config import ConfigError, RunConfig
 from racing_lab.training.evaluate import evaluate
-from racing_lab.training.grand_prix import MOST_DRIVERS, MOST_LAPS, race_drivers
+from racing_lab.training.grand_prix import MOST_DRIVERS, MOST_LAPS, championship, race_drivers
 from racing_lab.training.live import LiveSession, SessionError
 from racing_lab.training.runs import RunError, RunStore
 from racing_lab.world.car import TOP_SPEED
@@ -81,6 +87,7 @@ class Api:
         self.session = session
         self.store = store
         self.catalog = catalog()
+        self.camp = Camp(store)
 
     def get(self, path: str) -> Any:
         """Answer a GET request or raise LookupError."""
@@ -91,6 +98,10 @@ class Api:
                 return source_code(approach)
             case ["runs"]:
                 return self.store.list()
+            case ["records"]:
+                return self.store.records()
+            case ["camp"]:
+                return self.camp.status()
             case ["runs", run_id]:
                 return self.store.load(run_id)
             case ["runs", run_id, "replays", update] if update.isdecimal():
@@ -100,8 +111,10 @@ class Api:
     def post(self, path: str, body: dict[str, Any]) -> Any:
         """Answer a POST request or raise LookupError."""
         actions: dict[str, Callable[[dict[str, Any]], Any]] = {
-            "/api/start": lambda b: self.session.start(RunConfig.checked(b)),
-            "/api/control": lambda b: self.session.control(str(b.get("action"))),
+            "/api/start": self._start,
+            "/api/camp": self._start_camp,
+            "/api/camp/stop": lambda b: self.camp.stop(),
+            "/api/control": self._control,
             "/api/pace": lambda b: self.session.set_pace(str(b.get("pace"))),
             "/api/explain": lambda b: self.session.explain_update(),
             "/api/track": self._track,
@@ -114,6 +127,43 @@ class Api:
         if path not in actions:
             raise LookupError("There is nothing at this address.")
         return actions[path](body)
+
+    def _start(self, body: dict[str, Any]) -> None:
+        config = RunConfig.checked(body)
+        self._refuse_during_camp()
+        self.session.start(config)
+
+    def _refuse_during_camp(self) -> None:
+        if self.camp.is_running:  # both would take computing time from each other, and the camp would not be fair
+            raise SessionError("A training camp is running on the Race page. Wait for it or stop it first.")
+
+    def _control(self, body: dict[str, Any]) -> None:
+        action = str(body.get("action"))
+        if action == "resume":
+            self._refuse_during_camp()
+        self.session.control(action)
+
+    def _start_camp(self, body: dict[str, Any]) -> None:
+        approaches = body.get("approaches")
+        if not isinstance(approaches, list) or not 1 <= len(approaches) <= len(APPROACHES):
+            raise BadRequestError("Choose who should be trained.")
+        shared = {key: body[key] for key in ("level", "reward", "seed") if key in body}
+        looks_back = int(_number(body, LOOKS_BACK.key, 0))
+        configs = []
+        for approach in approaches:
+            config = RunConfig.checked({"approach": approach, **shared})  # also refuses unknown approaches
+            has_memory = LOOKS_BACK in APPROACHES[approach].settings
+            configs.append(
+                RunConfig.checked(config.as_dict() | {"settings": {LOOKS_BACK.key: looks_back}})
+                if has_memory
+                else config
+            )
+        minutes, steps = _number(body, "minutes", 0), _number(body, "steps", 0)
+        if (minutes > 0) == (steps > 0) or not 0 <= minutes <= 120 or not 0 <= steps <= 1e8:
+            raise BadRequestError("Give either minutes (up to 120) or steps (up to 100 million) as the budget.")
+        if self.session.is_running:
+            self.session.control("pause")
+        self.camp.start(configs, Budget(seconds=minutes * 60 or None, steps=int(steps) or None))
 
     def _inspect(self, body: dict[str, Any]) -> Any:
         values = body.get("observation")
@@ -141,12 +191,16 @@ class Api:
             raise BadRequestError(f"A race has 1 to {MOST_LAPS} laps.")
         if type(unseen) is not bool or type(contact) is not bool:
             raise BadRequestError("“unseen” and “contact” are true or false.")
+        if body.get("level") == "all":
+            return championship([self.store.driver(run)[1] for run in runs], laps, contact)
         number = body.get("level", 1)
         level = LEVELS.get(number) if type(number) is int else None
         tracks = () if level is None else level.unseen_tracks if unseen else level.tracks
         if type(track) is not int or not 0 <= track < len(tracks):
             raise BadRequestError("There is no such track.")
-        return race_drivers([self.store.driver(run)[1] for run in runs], level, track, unseen, laps, contact)
+        race = race_drivers([self.store.driver(run)[1] for run in runs], level, track, unseen, laps, contact)
+        course = {"level": number, "track": track, "unseen": unseen}
+        return {"heats": race["heats"], "laps": laps, "results": race["results"], "races": [course | race]}
 
     def _policy_map(self, body: dict[str, Any]) -> Any:
         speed = _number(body, "speed", TOP_SPEED / 2)

@@ -13,8 +13,9 @@ Last done 2026-12-16 in Firefox (headless), light and dark, 1600, 1440 and 420 p
 - [ ] Brain: beams and network follow the orange car, the road can be coloured, another car can be clicked.
 - [ ] Numbers, Tests, Code, Lesson open and close.
 - [ ] Level 6: switch between training and unseen tracks.
-- [ ] Race: several saved drivers, with and without contact; the film, the order and the ranking agree.
-- [ ] Choose a saved driver under “with”, train it on another level.
+- [ ] Race, step 1: train two approaches for a minute, reload the page meanwhile, stop. Afterwards they are selected.
+- [ ] Race: championship and a single course, several saved drivers, with and without contact; the film, the order and the ranking agree.
+- [ ] Choose a saved driver under “with”, train it on another level (new run) and on the same one (same run).
 - [ ] Compare: two runs of the same level race, different levels are refused.
 
 ## Not tested

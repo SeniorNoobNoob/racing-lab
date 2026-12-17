@@ -20,7 +20,7 @@ import torch
 from torch import Tensor
 
 from racing_lab.world.car import CAR_RADIUS, SECONDS_PER_STEP, TOP_SPEED, drive
-from racing_lab.world.levels import OBSTACLE_RADIUS, Obstacle
+from racing_lab.world.levels import OBSTACLE_RADIUS
 from racing_lab.world.rewards import Reward
 from racing_lab.world.sensors import (
     CHANGE_SCALE,
@@ -31,7 +31,7 @@ from racing_lab.world.sensors import (
     distances_to_discs,
     distances_to_walls,
 )
-from racing_lab.world.track import STATIONS, Track
+from racing_lab.world.track import STATIONS, Obstacle, Track
 
 __all__ = ["GRID_GAP", "SET_BACK", "Film", "Race", "StepResult"]
 
@@ -122,7 +122,7 @@ class Race:
             self.rival = rival.clamp_max(cars - 1)  # car numbers [cars, rivals]
         self.out = torch.zeros(cars, dtype=torch.bool, device=device)  # crashed and not restarted yet: not on the road
         self._load_tracks(tracks)
-        self._load_obstacles(obstacles)
+        self._load_obstacles(tracks, obstacles)
 
         self.position = torch.zeros(cars, 2, device=device)
         self.heading = torch.zeros(cars, device=device)
@@ -152,21 +152,32 @@ class Race:
         self.sensor_angles = torch.deg2rad(torch.tensor(SENSOR_ANGLES, dtype=torch.float32, device=self.device))
         self.rows = torch.arange(self.cars, device=self.device)
 
-    def _load_obstacles(self, obstacles: Sequence[Obstacle]) -> None:
-        self.has_obstacles = len(obstacles) > 0
+    def _load_obstacles(self, tracks: Sequence[Track], everywhere: Sequence[Obstacle]) -> None:
+        lists = [[*track.obstacles, *everywhere] for track in tracks]
+        most = max(len(obstacles) for obstacles in lists)
+        self.has_obstacles = most > 0
         if not self.has_obstacles:
             return
-        stations = torch.tensor([round(o.lap_share * STATIONS) % STATIONS for o in obstacles], device=self.device)
-        self.obstacle_base = self.centre[:, stations]
-        self.obstacle_normal = self.normal[:, stations]
-        self.obstacle_side, self.obstacle_sway, self.obstacle_period = torch.tensor(
-            [[o.side, o.sway, o.period] for o in obstacles], dtype=torch.float32, device=self.device
-        ).T
+        # Tracks with fewer obstacles are filled up with missing ones, so that all rows have the same length.
+        filled = [[*obstacles, *[Obstacle(0, 0)] * (most - len(obstacles))] for obstacles in lists]
+
+        def per_car(values: list[list[float]]) -> Tensor:
+            return torch.tensor(values, dtype=torch.float32, device=self.device)[self.track_of]
+
+        station = per_car([[round(o.lap_share * STATIONS) % STATIONS for o in row] for row in filled]).long()
+        rows = self.rows[:, None]
+        self.obstacle_base = self.centre[rows, station]
+        self.obstacle_normal = self.normal[rows, station]
+        self.obstacle_side = per_car([[o.side for o in row] for row in filled])
+        self.obstacle_sway = per_car([[o.sway for o in row] for row in filled])
+        self.obstacle_period = per_car([[o.period for o in row] for row in filled])
+        self.obstacle_missing = per_car([[float(i >= len(o)) for i in range(most)] for o in lists]) > 0
 
     def obstacles(self) -> Tensor:
-        """Where the obstacles are right now for every car [cars, obstacles, 2]."""
+        """Where the obstacles are right now for every car [cars, obstacles, 2]. Missing ones are far away."""
         swing = torch.sin(self.clock[:, None] * math.tau / self.obstacle_period)
-        return self.obstacle_base + (self.obstacle_side + self.obstacle_sway * swing)[..., None] * self.obstacle_normal
+        place = self.obstacle_base + (self.obstacle_side + self.obstacle_sway * swing)[..., None] * self.obstacle_normal
+        return torch.where(self.obstacle_missing[..., None], FAR_AWAY, place)
 
     def locate(self) -> tuple[Tensor, Tensor]:
         """Metres from the start line along the track, and metres left (+) or right (-) of the centre line."""

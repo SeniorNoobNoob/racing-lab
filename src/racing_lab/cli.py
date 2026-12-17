@@ -33,22 +33,23 @@ def _describe(score: Score) -> str:
     return f"{score.progress:5.0%} of the lap | {score.finished:4.0%} finish | {lap}"
 
 
-def train(
-    config: RunConfig, folder: Path, minutes: float, device: str, knowledge: dict[str, torch.Tensor] | None = None
-) -> None:
+def train(config: RunConfig, folder: Path, minutes: float, device: str) -> None:
     """Train for a fixed time without a browser and save the run to `folder`. Used by the cloud job, too."""
-    trainer = Trainer(config, torch.device(device), knowledge)
-    recorder = RunRecorder(folder, trainer)
+    _train(RunRecorder(folder, Trainer(config, torch.device(device))), minutes)
+
+
+def _train(recorder: RunRecorder, minutes: float) -> None:
+    trainer, end = recorder.trainer, recorder.trainer.seconds + minutes * 60
     evaluation = trainer.first_test()
     recorder.test_drive(evaluation)
-    print(f"{'untrained':>12} | {_describe(evaluation.known)}", flush=True)
-    while trainer.seconds < minutes * 60:
+    print(f"{'before':>12} | {_describe(evaluation.known)}", flush=True)
+    while trainer.seconds < end:
         update = trainer.advance()
         recorder.update(update)
         if update.evaluation:
             print(f"{update.steps:12,} | {_describe(update.evaluation.known)}", flush=True)
     recorder.test_drive(evaluate(trainer.approach, trainer.level, trainer.updates, trainer.seconds))
-    print(f"Saved to {folder}")
+    print(f"Saved to {recorder.folder}")
 
 
 def _exam(store: RunStore, run_id: str) -> None:
@@ -130,7 +131,7 @@ def main(arguments: list[str] | None = None) -> None:
                     "start_from": options.start_from,
                 }
             )
-            train(config, store.new_folder(config), options.minutes, options.device, store.knowledge_for(config))
+            _train(store.open(config, torch.device(options.device)), options.minutes)
         elif options.command == "exam":
             _exam(store, options.run)
         else:

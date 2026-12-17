@@ -15,19 +15,22 @@ import torch
 
 from racing_lab.approaches.base import Approach
 from racing_lab.world.car import SECONDS_PER_STEP
-from racing_lab.world.levels import Level
+from racing_lab.world.levels import LEVELS, Level
 from racing_lab.world.race import GRID_GAP, SET_BACK, Race
 from racing_lab.world.rewards import REWARDS
 
-__all__ = ["MOST_DRIVERS", "MOST_LAPS", "race_drivers"]
+__all__ = ["CHAMPIONSHIP", "MOST_DRIVERS", "MOST_LAPS", "championship", "race_drivers"]
 
-MOST_DRIVERS = 8
+MOST_DRIVERS = 12
 MOST_LAPS = 5
 PENALTY = 20  # steps a crashed car has to wait
 PATIENCE = 30  # steps a car may stand still
 LONGEST_LAP = 450  # steps (45 s) per lap until the race is stopped
 
 RACING, CRASHED, FINISHED = range(3)
+
+# The courses of a championship: level, track, unseen. The last two are tracks that no training ever uses.
+CHAMPIONSHIP = ((1, 0, False), (2, 0, False), (3, 0, False), (4, 0, False), (5, 0, False), (6, 0, True), (6, 1, True))
 
 
 def race_drivers(
@@ -129,3 +132,26 @@ def race_drivers(
         )
     results.sort(key=lambda r: (r["place"], r["time"] or float("inf")))
     return {"heats": count, "laps": laps, "frames": film, "results": results}
+
+
+def championship(drivers: list[Approach], laps: int = 2, contact: bool = True) -> dict[str, Any]:
+    """One race on every course. The average place over all of them decides."""
+    races = []
+    for level, track, unseen in CHAMPIONSHIP:
+        race = race_drivers(drivers, LEVELS[level], track, unseen, laps, contact)
+        races.append({"level": level, "track": track, "unseen": unseen, **race})
+    results = []
+    for number in range(len(drivers)):
+        mine = [next(r for r in race["results"] if r["driver"] == number) for race in races]
+        results.append(
+            {
+                "driver": number,
+                "place": round(sum(r["place"] for r in mine) / len(mine), 2),
+                "wins": sum(r["wins"] for r in mine),
+                "finished": sum(r["finished"] for r in mine),
+                "crashes": round(sum(r["crashes"] for r in mine) / len(mine), 1),
+                "places": [r["place"] for r in mine],
+            }
+        )
+    results.sort(key=lambda r: (r["place"], -r["wins"]))
+    return {"heats": len(races) * len(drivers), "laps": laps, "races": races, "results": results}

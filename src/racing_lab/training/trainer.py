@@ -71,8 +71,8 @@ class Trainer:
         self.seconds = 0.0
 
     def first_test(self) -> Evaluation:
-        """Test drive before any training, the starting point of every learning curve."""
-        return evaluate(self.approach, self.level)
+        """Test drive before any (further) training, the starting point of every learning curve."""
+        return evaluate(self.approach, self.level, self.updates, self.seconds)
 
     def knowledge(self) -> dict[str, Tensor]:
         """A copy of everything learned so far that later updates do not touch."""

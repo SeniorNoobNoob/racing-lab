@@ -4,6 +4,16 @@ Newest first.
 
 ## 2026-12-17
 
+**The goal “Fastest lap” rewards the square of speed.** PPO on the hairpins, three seeds, 250 updates, best average lap: 26.05, 25.78 and 25.87 s with it, against 26.15, 26.33 and 26.14 s with plain progress. No penalty for crashes made almost no difference (26.07 to 26.17 s), a higher one neither. On the curves the goal brought nothing: 15.96, 16.13 and 16.24 s against 16.03, 16.06 and 16.10 s. There is hardly a straight on which higher speed could pay off. Not measured on all courses.
+
+**Every run keeps its best version.** Trial-and-error learners can get worse again. The version with the best test drive (most cars finish, then the fastest average lap) is the one that races and is trained further.
+
+**One model per course.** Training further on the same course continues the same run. Another course starts a new run, so there is always one to go back to.
+
+**Level 8 mixes all courses but has no traffic.** Five named courses and five random tracks, so that the random ones do not outweigh the rest. Traffic would put a driver's cars of evolution and NEAT all on one track.
+
+**The championship has two tracks that no training uses.** Otherwise it would reward learning the courses by heart.
+
 **Who drives into somebody crashes, who is hit goes on.** Drivers only see forwards and to the side. If both crashed, the one in front would be punished for something it could not see.
 
 **As many heats as drivers.** The front of the grid is an advantage, so everybody starts once from every place, and the average place decides. A crash costs time instead of ending the race, and a car that stands still for 3 seconds counts as crashed, because it would block the others.

@@ -20,7 +20,7 @@ from torch import Tensor
 
 from racing_lab.training.coach import advise
 from racing_lab.training.config import RunConfig
-from racing_lab.training.runs import RunRecorder, RunStore
+from racing_lab.training.runs import RunRecorder, RunStore, improve_records
 from racing_lab.training.show import LiveShow
 from racing_lab.training.story import tell_story
 from racing_lab.training.trainer import Trainer, Update
@@ -50,11 +50,13 @@ class LiveSession:
         self._stop = threading.Event()
         self._state = "idle"
         self._message = ""
+        self._started = 0  # how many trainings there were, so that the page notices a new one
         self._updates_wanted = 0  # the training pauses when this many updates are done
         self._pace = "calm"
         self._show: LiveShow | None = None
         self._recorder: RunRecorder | None = None
         self._replays: dict[str, Any] | None = None
+        self._records: dict[int, dict[str, Any]] = {}  # fastest laps of all runs, see RunStore.records
 
     # ---- Messages to the browser ----
 
@@ -98,6 +100,8 @@ class LiveSession:
             "evaluations": list(recorder.evaluations) if recorder else [],
             "replays": self._replays,
             "hints": self._hints(),
+            "records": self._records,
+            "started": self._started,
         }
 
     def _hints(self) -> list[dict[str, str]]:
@@ -116,18 +120,21 @@ class LiveSession:
 
     def start(self, config: RunConfig) -> None:
         """End the current training, if any, and start a new one."""
-        knowledge = self.store.knowledge_for(config)  # before anything is stopped, because it may be refused
+        self.store.knowledge_for(config)  # before anything is stopped, because it may be refused
         self.end()
-        trainer = Trainer(config, knowledge=knowledge)
-        recorder = RunRecorder(self.store.new_folder(config), trainer)
+        recorder = self.store.open(config)
+        trainer, config = recorder.trainer, recorder.trainer.config
+        records = self.store.records()
         show = LiveShow(config, self._send, lambda: bool(self._listeners))
         with self._lock:
             self._recorder, self._replays, self._show = recorder, None, show
-            self._updates_wanted = trainer.approach.pause_after
+            self._records = records
+            self._started += 1
+            self._updates_wanted = trainer.updates + trainer.approach.pause_after
             self._state, self._message = "running", ""
             self._send_locked(**self._snapshot())
         self._stop.clear()
-        show.learn(trainer.knowledge(), 0)
+        show.learn(trainer.knowledge(), trainer.updates)
         show.start()
         self._thread = threading.Thread(target=self._run, args=(trainer, recorder, show), name="training", daemon=True)
         self._thread.start()
@@ -144,6 +151,11 @@ class LiveSession:
             self._set_state("running")
         else:
             raise SessionError("Unknown action.")
+
+    @property
+    def is_running(self) -> bool:
+        """Whether something is being trained right now."""
+        return self._state == "running"
 
     def set_pace(self, pace: str) -> None:
         """How quickly updates follow each other: calm, fast or max."""
@@ -248,7 +260,11 @@ class LiveSession:
         with self._lock:
             recorder.test_drive(evaluation)
             self._replays = replays
-            self._send_locked("evaluation", evaluation=recorder.evaluations[-1], replays=replays, hints=self._hints())
+            newest = recorder.evaluations[-1]
+            improve_records(self._records, newest, recorder.trainer.config, recorder.folder.name)
+            self._send_locked(
+                "evaluation", evaluation=newest, replays=replays, hints=self._hints(), records=self._records
+            )
 
     def _answer_wishes(self, trainer: Trainer, wait: float) -> None:
         """Answer everything on the list. If it is empty, wait up to `wait` seconds for something to arrive."""

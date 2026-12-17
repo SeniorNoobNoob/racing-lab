@@ -57,11 +57,12 @@ def _evade(race: Race, lap_position: Tensor, reach: Tensor) -> Tensor:
     place = (race.obstacle_base[:, :, None] - race.centre[:, None]).square().sum(-1).argmin(-1) / STATIONS
     length = race.length[:, None]
     distance = (place * length - lap_position[:, None] + 6) % length - 6  # stays "next" until 6 m behind the car
+    distance = distance.masked_fill(race.obstacle_missing, math.inf)
     nearest = distance.argmin(1)
     gap = distance[race.rows, nearest]
     # A moving obstacle matters where it will be when the car gets there, not where it is now.
     arrival = race.clock + gap.clamp_min(0) / race.speed.clamp_min(5)
-    swing = torch.sin(arrival * math.tau / race.obstacle_period[nearest])
-    blocked_side = race.obstacle_side[nearest] + race.obstacle_sway[nearest] * swing
+    swing = torch.sin(arrival * math.tau / race.obstacle_period[race.rows, nearest])
+    blocked_side = race.obstacle_side[race.rows, nearest] + race.obstacle_sway[race.rows, nearest] * swing
     free_side = torch.where(blocked_side > 0, -1.0, 1.0) * (race.half_width - PASSING_MARGIN)
     return torch.where(gap < reach + 12, free_side, 0.0)

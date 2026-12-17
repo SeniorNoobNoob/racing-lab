@@ -33,6 +33,10 @@
   --series-6: #ff8fb1;
   --series-7: #9bd65b;
   --series-8: #c9d1d9;
+  --series-9: #b98a5a;
+  --series-10: #5fd3e0;
+  --series-11: #e05fa8;
+  --series-12: #8f9bff;
   --diverging-low: #dc3c3d;
   --diverging-middle: #efefef;
   --diverging-high: #257de0;
@@ -953,6 +957,26 @@ th {
 }
 
 /* ---------- Race ---------- */
+.pupils {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pupils li {
+  display: grid;
+  grid-template-columns: 200px 160px 100px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.pupils progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
 .race-options {
   display: flex;
   flex-wrap: wrap;
@@ -985,5 +1009,9 @@ th {
 @media (max-width: 760px) {
   .race-result {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pupils li {
+    grid-template-columns: 1fr 1fr;
   }
 }

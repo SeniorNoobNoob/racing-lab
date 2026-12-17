@@ -6,6 +6,7 @@ this project therefore uses these test drives, which are the same for every appr
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -21,9 +22,9 @@ from racing_lab.world.track import Track
 
 __all__ = ["Evaluation", "Replay", "Score", "evaluate"]
 
-LAPS = 12  # test drives per score; each starts slightly differently
+LAPS = 12  # test drives per score, or a few more, so that every track gets the same number
 LONGEST_LAP = 600  # steps (60 s) until a test drive is stopped
-REPLAYS = 3  # recorded drives per score
+REPLAYS = 3  # recorded drives per score, with several tracks five
 TEST_SEED = 4242  # fixed, so every approach gets the same starts
 
 
@@ -60,6 +61,7 @@ class Evaluation:
     known: Score
     unseen: Score | None
     replays: list[Replay]
+    best_laps: list[float | None]  # fastest lap on each training track
 
     def summary(self) -> dict[str, Any]:
         """Everything except the recordings, for charts and tables."""
@@ -69,24 +71,26 @@ class Evaluation:
             "steps": self.steps,
             "seconds": round(self.seconds, 2),
             "known": asdict(self.known),
+            "best_laps": self.best_laps,
             "unseen": unseen,
         }
 
 
 def evaluate(approach: Approach, level: Level, update: int = 0, seconds: float = 0.0) -> Evaluation:
     """Let the approach drive its best on the level's tracks, and on its unseen tracks if there are any."""
-    known, replays = _test_drive(approach, level, level.tracks, unseen=False)
+    known, replays, best_laps = _test_drive(approach, level, level.tracks, unseen=False)
     unseen = None
     if level.unseen_tracks:
-        unseen, more = _test_drive(approach, level, level.unseen_tracks, unseen=True)
+        unseen, more, _ = _test_drive(approach, level, level.unseen_tracks, unseen=True)
         replays += more
-    return Evaluation(update, approach.steps_driven, seconds, known, unseen, replays)
+    return Evaluation(update, approach.steps_driven, seconds, known, unseen, replays, best_laps)
 
 
 def _test_drive(
     approach: Approach, level: Level, tracks: tuple[Track, ...], unseen: bool
-) -> tuple[Score, list[Replay]]:
-    cars = max(LAPS, len(tracks))
+) -> tuple[Score, list[Replay], list[float | None]]:
+    cars = math.ceil(LAPS / len(tracks)) * len(tracks)
+    filmed = REPLAYS if len(tracks) == 1 else 5
     race = Race(
         tracks,
         level.obstacles,
@@ -103,18 +107,20 @@ def _test_drive(
     crashed = torch.zeros_like(driving)
     distance = torch.zeros(cars, device=race.device)
     lap_time = torch.full((cars,), torch.nan, device=race.device)
-    path, seen, steps = [_where(race)], [], torch.zeros(cars, dtype=torch.long, device=race.device)
+    path, seen, steps = [_where(race, filmed)], [], torch.zeros(cars, dtype=torch.long, device=race.device)
 
     for step in range(1, LONGEST_LAP + 1):
         observations = race.observe()
         result = race.step(approach.act(observations))
         distance += result.progress * driving
         steps += driving
-        path.append(_where(race))
+        path.append(_where(race, filmed))
         seen.append(observations[0])
 
         done = driving & ~result.crashed & (distance >= race.length)
-        lap_time = torch.where(done, step * SECONDS_PER_STEP, lap_time)
+        # The line was crossed within this step. What was driven beyond it tells when, so records are not rounded.
+        beyond = (distance - race.length) / result.progress.clamp_min(1e-6)
+        lap_time = torch.where(done, (step - beyond) * SECONDS_PER_STEP, lap_time)
         crashed |= driving & result.crashed
         driving &= ~(done | result.crashed)
         if not driving.any():
@@ -130,7 +136,7 @@ def _test_drive(
     )
     points = torch.stack(path)
     replays = []
-    for car in range(REPLAYS):
+    for car in range(filmed):
         end = int(steps[car])
         replays.append(
             Replay(
@@ -142,11 +148,12 @@ def _test_drive(
                 observations=_rounded(torch.stack(seen)[:end], 3) if car == 0 and not unseen else [],
             )
         )
-    return score, replays
+    best = [lap_time[race.track_of == i] for i in range(len(tracks))]
+    best_laps = [None if times.isnan().all() else round(float(times[~times.isnan()].min()), 2) for times in best]
+    return score, replays, best_laps
 
 
-def _where(race: Race) -> Tensor:
-    n = REPLAYS
+def _where(race: Race, n: int) -> Tensor:
     return torch.stack((*race.position[:n].unbind(1), race.heading[:n], race.speed[:n]), dim=1)
 
 

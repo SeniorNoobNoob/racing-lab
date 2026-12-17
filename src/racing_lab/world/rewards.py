@@ -1,6 +1,6 @@
 """What counts as "good". The reward is the only thing that tells a trial-and-error learner what we want.
 
-Two of the three rewards are deliberately flawed. They show that a learner optimises what you measure, which
+The last two rewards are deliberately flawed. They show that a learner optimises what you measure, which
 is not always what you meant (reward hacking).
 """
 
@@ -42,6 +42,13 @@ REWARDS = {
             "0.1 points per metre gained along the lap. Driving faster earns more per second, so this asks for "
             "exactly what we want: quick laps without crashing.",
             lambda progress, speed: 0.1 * progress,
+        ),
+        Reward(
+            "record",
+            "Fastest lap",
+            "Like progress, but a metre counts more the faster it is driven: twice the speed earns four times the "
+            "points per second. The driver takes more risk for a record.",
+            lambda progress, speed: 0.1 * progress * progress.abs() / 1.5,  # equal to "progress" at 15 m/s
         ),
         Reward(
             "speed",

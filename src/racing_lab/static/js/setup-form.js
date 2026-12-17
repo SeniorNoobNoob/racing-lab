@@ -25,8 +25,8 @@ function opener(id, text, width, ...content) {
 }
 
 /** A small drawing of a level's track. */
-function thumbnail({ tracks, obstacles }) {
-  const points = tracks[0].centre;
+function thumbnail({ tracks }) {
+  const { centre: points, obstacles } = tracks[0];
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => -p[1]);
   const [left, top] = [Math.min(...xs) - 8, Math.min(...ys) - 8];
@@ -167,8 +167,9 @@ export class SetupForm {
       this.starts.replaceChildren(
         fresh,
         ...runs.map((run) => {
-          const { finished, mean_lap: time } = run.last.known;
-          return pick(run, `Saved driver from ${level(run)}`, `${runTime(run.id)}. ${percent(finished)} finish, ${lap(time)} per lap.`);
+          const { finished, mean_lap: time } = run.best.known;
+          const effect = run.config.level === this.level.number ? "Goes on as the same model." : "Becomes a new model for this course. The old one stays.";
+          return pick(run, `Saved driver from ${level(run)}`, `${runTime(run.id)}. ${percent(finished)} finish, ${lap(time)} per lap. ${effect}`);
         }),
       );
     } catch (error) {
@@ -179,6 +180,7 @@ export class SetupForm {
   /** Train a saved driver further, or start with a new one (null). Its shape cannot change any more. */
   #startWith(id, config = null) {
     this.startFrom = id;
+    this.startButton.textContent = id ? "Train further" : "Start";
     this.startChoice.textContent = id ? `the driver of ${runTime(id)}` : "a new driver";
     if (config) this.#showApproach({ ...config, reward: this.form.elements.reward?.value ?? config.reward });
     for (const { key, fixed } of this.approach.settings) {
@@ -187,12 +189,12 @@ export class SetupForm {
   }
 
   /** Select an approach and a level and show their default settings, or the given ones. */
-  choose(approach, level, given = null) {
+  choose(approach, level, given = null, run = null) {
     this.form.elements.approach.value = approach;
     this.form.elements.level.value = String(level);
     if (given) this.seed.value = given.seed;
     this.#showApproach(given);
-    this.#startWith(given?.start_from ?? null);
+    this.#startWith(this.startFrom ? run : null); // who trains a saved driver wants to go on with it
     this.#showChoice();
   }
 

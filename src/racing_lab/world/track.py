@@ -12,10 +12,20 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
-__all__ = ["STATIONS", "Track", "oval", "random_track", "track_through", "wavy"]
+__all__ = ["STATIONS", "Obstacle", "Track", "oval", "random_track", "track_through", "wavy"]
 
 STATIONS = 120  # points per centre line; every track has the same number so tracks can be stacked
 FINE = 2400  # points used while a curve is being shaped, before it is reduced to STATIONS
+
+
+@dataclass(frozen=True)
+class Obstacle:
+    """A disc on the road. With `sway` it slides from side to side."""
+
+    lap_share: float  # position along the lap, 0 to 1
+    side: float  # metres from the centre line, positive is left
+    sway: float = 0.0  # metres to each side of that
+    period: float = 8.0  # seconds for one full swing
 
 
 @dataclass(frozen=True)
@@ -25,6 +35,7 @@ class Track:
     name: str
     centre: Tensor  # [STATIONS, 2]
     half_width: float  # metres from the centre line to each wall
+    obstacles: tuple[Obstacle, ...] = ()
 
     @property
     def length(self) -> float:
