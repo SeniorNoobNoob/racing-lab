@@ -26,7 +26,14 @@ def policy_map(approach: Approach, level: Level, speed: float) -> dict[str, Any]
     """
     speed = min(max(speed, 0.0), TOP_SPEED)
     race = Race(
-        level.tracks[:1], level.obstacles, REWARDS["progress"], STATIONS * LANES, 0, approach.device, random_start=False
+        level.tracks[:1],
+        level.obstacles,
+        REWARDS["progress"],
+        STATIONS * LANES,
+        0,
+        approach.device,
+        random_start=False,
+        looks_back=approach.looks_back,
     )
     station = torch.arange(STATIONS, device=race.device).repeat_interleave(LANES)
     share = torch.linspace(-1, 1, LANES, device=race.device).repeat(STATIONS)

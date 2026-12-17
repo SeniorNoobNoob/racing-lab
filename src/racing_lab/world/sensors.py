@@ -10,12 +10,16 @@ import torch
 from torch import Tensor
 
 __all__ = [
+    "CHANGE_SCALE",
     "FEATURES",
     "FEATURE_NAMES",
+    "MIDDLE",
+    "MOMENT_STEPS",
     "SENSOR_ANGLES",
     "SENSOR_RANGE",
     "distances_to_discs",
     "distances_to_walls",
+    "feature_name",
     "standardize",
 ]
 
@@ -23,6 +27,17 @@ SENSOR_ANGLES = (-90, -60, -35, -15, 0, 15, 35, 60, 90)  # degrees from the head
 SENSOR_RANGE = 50.0  # metres; anything further away reads as 50
 FEATURE_NAMES = (*(f"{abs(a)}° {'right' if a < 0 else 'left' if a else 'ahead'}" for a in SENSOR_ANGLES), "speed")
 FEATURES = len(FEATURE_NAMES)
+MOMENT_STEPS = 5  # steps between two remembered moments: half a second, enough to see an obstacle move
+
+
+CHANGE_SCALE = 3.0  # changes are small next to distances, so they are enlarged to be noticed (docs/DECISIONS.md)
+MIDDLE = 0.25  # a typical sensor value; `standardize` turns it into 0
+
+
+def feature_name(number: int) -> str:
+    """Name of one input. Drivers with a memory see all features of now first, then how each has changed."""
+    moment, feature = divmod(number, FEATURES)
+    return FEATURE_NAMES[feature] + (f" change, {moment * MOMENT_STEPS / 10:.1f} s" if moment else "")
 
 
 def standardize(observations: Tensor) -> Tensor:
@@ -31,7 +46,7 @@ def standardize(observations: Tensor) -> Tensor:
     Most distances are below 0.5, and a network hardly notices such small differences. PPO also learns without
     this line, but ends up half a second per lap slower on the hairpins (docs/DECISIONS.md).
     """
-    return (observations - 0.25) * 5
+    return (observations - MIDDLE) * 5
 
 
 def _cross(a: Tensor, b: Tensor) -> Tensor:

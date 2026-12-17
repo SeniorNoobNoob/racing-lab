@@ -10,7 +10,15 @@ from racing_lab.world.demo_driver import demonstrate
 from racing_lab.world.levels import LEVELS
 from racing_lab.world.race import TIME_LIMIT, Race
 from racing_lab.world.rewards import CRASH, REWARDS
-from racing_lab.world.sensors import SENSOR_RANGE, distances_to_discs, distances_to_walls
+from racing_lab.world.sensors import (
+    CHANGE_SCALE,
+    FEATURES,
+    MIDDLE,
+    MOMENT_STEPS,
+    SENSOR_RANGE,
+    distances_to_discs,
+    distances_to_walls,
+)
 from racing_lab.world.track import random_track
 
 CPU = torch.device("cpu")
@@ -164,3 +172,24 @@ def test_instructor_finishes_every_level(level):
         distance += result.progress
 
     assert torch.all(distance > race.length)
+
+
+def test_memory_shows_earlier_moments_but_never_those_before_a_restart():
+    race = Race(LEVELS[2].tracks, (), REWARDS["progress"], 2, 1, CPU, looks_back=1)
+    seen = []
+    for _ in range(MOMENT_STEPS + 1):
+        seen.append(race.observe())
+        race.step(torch.zeros(2, 2))
+
+    race.restart(torch.tensor([False, True]))
+    now = race.observe()
+
+    change = CHANGE_SCALE * (now[0, :FEATURES] - seen[1][0, :FEATURES])
+    torch.testing.assert_close(now[0, FEATURES:], MIDDLE + change)
+    assert (now[1, FEATURES:] == MIDDLE).all()
+
+
+def test_evening_out_removes_the_advantage_of_an_easy_track():
+    race = Race(LEVELS[6].tracks[:2], (), REWARDS["progress"], 4, 1, CPU)
+
+    assert race.even_out(torch.tensor([10.0, 1.0, 12.0, 3.0])).tolist() == [5.5, 5.5, 7.5, 7.5]

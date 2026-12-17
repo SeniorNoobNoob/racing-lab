@@ -21,6 +21,6 @@ experiments = [
 ]
 
 [story]
-drive = "A whole generation drives. Every car has its own network, so every car behaves differently."
+drive = "A whole generation drives. Cars that belong to the same driver share one network."
 judge = "Blue cars scored well enough for the elite. Red ones did not."
 change = "The elite stays. All others are replaced by slightly changed copies of it."

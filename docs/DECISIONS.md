@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-17
+
+**SAC learns from less driving, PPO ends up faster and steadier.** Three seeds each. Moving obstacles: every car first finished after 0.5 to 0.9 million steps with SAC and 1.8 to 2.4 million with PPO, but SAC lost it again within a million steps. Hairpins after about 0.6 million steps: best laps of 27.1 to 28.5 s with SAC, 26.6 to 27.0 s with PPO. A learning rate of 0.002 with two lessons per step was the best mix of quick and steady among those tried.
+
+**Memory shows changes, not old values.** "Looks back" adds how much each sensor value has changed in half a second. PPO on moving obstacles, three seeds, 300 updates: every car first finished after 220, 170 and 150 updates with one earlier moment, against 230, 220 and 290 without memory. Two moments were worse and never got there, neither as changes nor, on two of three seeds, as plain old values. It is off by default, so saved runs stay valid.
+
+**Drivers of evolution and NEAT are compared per track.** Some of the 12 tracks of level 6 earn more than others, and each driver used to race on one track only. Now every driver's cars are on different tracks, and each car counts relative to the average on its own track.
+
 ## 2026-12-16
 
 **The live view is a separate show.** The first version played short clips of the real training. They froze at the end and continued somewhere else, because training is far ahead by then. Measured in Firefox after the change: 60 new pictures per second, never more than 19 ms without movement, also at full learning speed.

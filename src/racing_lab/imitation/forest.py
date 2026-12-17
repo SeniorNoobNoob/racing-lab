@@ -22,7 +22,7 @@ from torch import Tensor
 from racing_lab.approaches.base import Inspection, Setting, Workshop
 from racing_lab.imitation.imitator import Imitator
 from racing_lab.world.car import TOP_SPEED
-from racing_lab.world.sensors import FEATURE_NAMES, FEATURES, SENSOR_RANGE
+from racing_lab.world.sensors import CHANGE_SCALE, FEATURES, MIDDLE, SENSOR_RANGE, feature_name
 
 __all__ = ["ForestImitator", "Tree", "grow_tree"]
 
@@ -84,7 +84,7 @@ def grow_tree(seen: np.ndarray, shown: np.ndarray, depth: int, random: np.random
         node, rows, level = unfinished.pop()
         if level >= depth or len(rows) < 2 * SMALLEST_LEAF:
             continue
-        sensors = random.choice(FEATURES, SENSORS_PER_QUESTION, replace=False)
+        sensors = random.choice(seen.shape[1], SENSORS_PER_QUESTION, replace=False)
         question = _best_question(seen[rows], shown[rows], sensors)
         if question is None:
             continue
@@ -133,11 +133,13 @@ class ForestImitator(Imitator):
         node = 0
         while nodes[node, 0] >= 0:
             sensor, threshold = int(nodes[node, 0]), nodes[node, 1]
-            is_speed = sensor == FEATURES - 1
+            is_speed = sensor % FEATURES == FEATURES - 1
             scale, unit = (TOP_SPEED, "m/s") if is_speed else (SENSOR_RANGE, "m")
             answer = seen[sensor] < threshold
+            if sensor >= FEATURES:  # a change since an earlier moment, see Race.observe
+                threshold = (threshold - MIDDLE) / CHANGE_SCALE
             explanation.append(
-                f"{FEATURE_NAMES[sensor]} below {threshold * scale:.1f} {unit}? {'Yes' if answer else 'No'}"
+                f"{feature_name(sensor)} below {threshold * scale:.1f} {unit}? {'Yes' if answer else 'No'}"
             )
             node = int(nodes[node, 2] if answer else nodes[node, 3])
         explanation.append(f"Its answer: steer {nodes[node, 4]:+.2f}, throttle {nodes[node, 5]:+.2f}")

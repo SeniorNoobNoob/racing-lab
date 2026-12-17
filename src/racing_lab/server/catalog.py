@@ -8,12 +8,13 @@ from typing import Any
 from torch import Tensor
 
 from racing_lab.analysis.policy_map import LANES
+from racing_lab.approaches.base import LOOKS_BACK
 from racing_lab.lessons import glossary, lesson
 from racing_lab.registry import APPROACHES
 from racing_lab.world.car import CAR_RADIUS, TOP_SPEED
 from racing_lab.world.levels import LEVELS, OBSTACLE_RADIUS, Level
 from racing_lab.world.rewards import REWARDS
-from racing_lab.world.sensors import FEATURE_NAMES, SENSOR_ANGLES, SENSOR_RANGE
+from racing_lab.world.sensors import FEATURES, SENSOR_ANGLES, SENSOR_RANGE, feature_name
 from racing_lab.world.track import STATIONS, Track
 
 __all__ = ["catalog"]
@@ -36,7 +37,11 @@ def catalog() -> dict[str, Any]:
         ],
         "rewards": [{"id": r.id, "label": r.label, "explanation": r.explanation} for r in REWARDS.values()],
         "glossary": glossary(),
-        "sensors": {"names": FEATURE_NAMES, "angles": SENSOR_ANGLES, "range": SENSOR_RANGE},
+        "sensors": {
+            "names": [feature_name(i) for i in range(FEATURES * (1 + LOOKS_BACK.maximum))],
+            "angles": SENSOR_ANGLES,
+            "range": SENSOR_RANGE,
+        },
         "car": {"radius": CAR_RADIUS, "top_speed": TOP_SPEED},
         "obstacle_radius": OBSTACLE_RADIUS,
         "lanes": LANES,

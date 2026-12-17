@@ -33,7 +33,6 @@ from racing_lab.training.live import LiveSession, SessionError
 from racing_lab.training.runs import RunError, RunStore
 from racing_lab.world.car import TOP_SPEED
 from racing_lab.world.levels import LEVELS
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["create_server"]
 
@@ -115,11 +114,12 @@ class Api:
 
     def _inspect(self, body: dict[str, Any]) -> Any:
         values = body.get("observation")
-        is_list = isinstance(values, list) and len(values) == FEATURES
-        if not is_list or not all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in values):
-            raise BadRequestError(f"An observation has {FEATURES} numbers from 0 to 1.")
-        observation = torch.tensor(values, dtype=torch.float32)
-        return self.session.inspect(observation)
+        if not isinstance(values, list) or not all(isinstance(v, (int, float)) and -3 <= v <= 4 for v in values):
+            raise BadRequestError("An observation is a list of numbers from 0 to 1, for changes from -3 to 4.")
+        try:
+            return self.session.inspect(torch.tensor(values, dtype=torch.float32))
+        except ValueError as error:
+            raise BadRequestError(str(error)) from None
 
     def _track(self, body: dict[str, Any]) -> None:
         track, unseen = body.get("track"), body.get("unseen")

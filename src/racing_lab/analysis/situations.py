@@ -18,7 +18,7 @@ from racing_lab.world.car import TOP_SPEED
 from racing_lab.world.levels import Level
 from racing_lab.world.race import Race
 from racing_lab.world.rewards import REWARDS
-from racing_lab.world.sensors import SENSOR_RANGE
+from racing_lab.world.sensors import FEATURES, SENSOR_RANGE
 
 __all__ = ["find_situations", "k_means", "principal_components"]
 
@@ -56,11 +56,12 @@ def principal_components(points: Tensor) -> tuple[Tensor, Tensor]:
 
 def find_situations(approach: Approach, level: Level) -> dict[str, Any]:
     """Let the driver drive, collect what it sees and group it. Positions are only for drawing."""
-    race = Race(level.tracks[:1], level.obstacles, REWARDS["progress"], 64, 7, approach.device)
+    reward = REWARDS["progress"]
+    race = Race(level.tracks[:1], level.obstacles, reward, 64, 7, approach.device, looks_back=approach.looks_back)
     seen, places = [], []
     for _ in range(DRIVE_STEPS):
         observations = race.observe()
-        seen.append(observations)
+        seen.append(observations[:, :FEATURES])  # only the present, also for drivers with a memory
         places.append(race.position)
         race.restart(race.step(approach.act(observations)).ended)
 

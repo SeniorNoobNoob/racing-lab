@@ -12,6 +12,7 @@ Restarting is a separate call on purpose: a learner may want to look at the last
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -21,7 +22,15 @@ from torch import Tensor
 from racing_lab.world.car import CAR_RADIUS, SECONDS_PER_STEP, TOP_SPEED, drive
 from racing_lab.world.levels import OBSTACLE_RADIUS, Obstacle
 from racing_lab.world.rewards import Reward
-from racing_lab.world.sensors import SENSOR_ANGLES, SENSOR_RANGE, distances_to_discs, distances_to_walls
+from racing_lab.world.sensors import (
+    CHANGE_SCALE,
+    MIDDLE,
+    MOMENT_STEPS,
+    SENSOR_ANGLES,
+    SENSOR_RANGE,
+    distances_to_discs,
+    distances_to_walls,
+)
 from racing_lab.world.track import STATIONS, Track
 
 __all__ = ["Film", "Race", "StepResult"]
@@ -78,6 +87,7 @@ class Race:
         seed: int,
         device: torch.device,
         random_start: bool = True,
+        looks_back: int = 0,
     ):
         self.reward = reward
         self.cars = cars
@@ -85,6 +95,9 @@ class Race:
         self.random_start = random_start
         self.random = torch.Generator(device).manual_seed(seed)
         self.film: Film | None = None
+        self.looks_back = looks_back  # how many earlier moments `observe` adds
+        self.past: deque[Tensor] = deque(maxlen=looks_back * MOMENT_STEPS)  # what was seen in the last steps
+        self.seen: Tensor | None = None  # what is seen right now, once somebody has looked
 
         self.track_of = torch.arange(cars, device=device) % len(tracks)
         self._load_tracks(tracks)
@@ -94,6 +107,7 @@ class Race:
         self.heading = torch.zeros(cars, device=device)
         self.speed = torch.zeros(cars, device=device)
         self.age = torch.zeros(cars, dtype=torch.long, device=device)  # steps since the last restart
+        self.attempt = torch.zeros_like(self.age)  # the same, but `age` begins at a random number
         self.clock = torch.zeros(cars, device=device)  # seconds; moves the obstacles
         self.lap_position = torch.zeros(cars, device=device)  # metres from the start line
         self.restart(torch.ones(cars, dtype=torch.bool, device=device))
@@ -174,10 +188,28 @@ class Race:
         self.heading = torch.where(mask, heading, self.heading)
         self.speed = torch.where(mask, speed, self.speed)
         self.age = torch.where(mask, 0, self.age)
+        self.attempt = torch.where(mask, 0, self.attempt)
+        self.seen = None
         self.lap_position = torch.where(mask, self.locate()[0], self.lap_position)
 
     def observe(self) -> Tensor:
-        """What every driver sees [cars, FEATURES], scaled to 0..1: nine distances and the speed."""
+        """What every driver sees, scaled to 0..1: nine distances and the speed [cars, FEATURES].
+
+        With `looks_back`, the change of each number since earlier moments follows, so there are
+        FEATURES * (1 + looks_back). Right after a restart there is no past yet. Then the oldest known moment
+        stands in for the missing ones.
+        """
+        self.seen = self._look()
+        moments = [self.seen]
+        for steps in range(MOMENT_STEPS, self.looks_back * MOMENT_STEPS + 1, MOMENT_STEPS):
+            if steps <= len(self.past):
+                moments.append(torch.where(self.attempt[:, None] >= steps, self.past[-steps], moments[-1]))
+            else:
+                moments.append(moments[-1])
+        changes = [MIDDLE + CHANGE_SCALE * (self.seen - then) for then in moments[1:]]  # no change reads as MIDDLE
+        return torch.cat((self.seen, *changes), dim=1)
+
+    def _look(self) -> Tensor:
         angle = self.heading[:, None] + self.sensor_angles
         rays = torch.stack((angle.cos(), angle.sin()), dim=-1)
         distance = distances_to_walls(self.position, rays, self.wall_start, self.wall_step)
@@ -188,9 +220,13 @@ class Race:
 
     def step(self, actions: Tensor) -> StepResult:
         """Drive all cars for 0.1 seconds. `actions` is [cars, 2]: steering and throttle from -1 to 1."""
+        if self.looks_back:
+            self.past.append(self._look() if self.seen is None else self.seen)
+        self.seen = None
         self.position, self.heading, self.speed = drive(self.position, self.heading, self.speed, actions)
         self.clock = self.clock + SECONDS_PER_STEP
         self.age = self.age + 1
+        self.attempt = self.attempt + 1
 
         before = self.lap_position
         self.lap_position, side = self.locate()
@@ -208,3 +244,11 @@ class Race:
         if self.film:
             self.film.add(self, crashed)
         return StepResult(self.reward(progress, self.speed, crashed), crashed, timed_out, progress)
+
+    def even_out(self, points: Tensor) -> Tensor:
+        """Make points per car comparable across tracks, because some tracks earn more than others.
+
+        Every car is compared with the average of all cars on its own track. With one track nothing changes.
+        """
+        average = torch.bincount(self.track_of, weights=points) / torch.bincount(self.track_of)
+        return (points - average[self.track_of] + points.mean()).to(points.dtype)

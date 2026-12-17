@@ -1,0 +1,27 @@
+name = "SAC"
+family = "Trial and error"
+tagline = "Steers freely and learns from old drives."
+source = "approaches/sac.py"
+chapters = [17, 27]
+idea = """
+PPO throws its experience away after every update. SAC keeps it in a memory and learns from each moment many times. Two
+critics estimate what an action is worth, and the actor moves towards actions they like. Staying random earns a small
+bonus, so it keeps trying different lines.
+"""
+steps = [
+  "Drive one step with random actions from the actor's bell curve and remember it.",
+  "Draw random old moments from the memory.",
+  "Teach both critics: an action is worth its reward plus what follows.",
+  "Move the actor towards actions that the more careful critic likes.",
+  "Adjust the price of randomness, so the driver stays about as curious as wanted.",
+]
+good_at = "Learns a lot from little driving, and can steer by any amount."
+struggles_with = "Every step needs several gradient steps, so each simulated step takes much longer than with PPO. On hard levels it can forget again."
+experiments = [
+  "Lower the learning rate to 0.0005 and drive Hairpins. It needs about twice as many updates until every car finishes, and drives far slower.",
+]
+
+[story]
+drive = "The cars drive with random actions from the actor's bell curves. Every moment goes into the memory."
+judge = "Blue actions went better than the critics expected, red ones worse."
+change = "Critics and actor have learned from random memories, old ones included."

@@ -1,10 +1,10 @@
 # Racing Lab
 
-Watch ten different approaches learn the same racing task, and look inside while they do it.
+Watch twelve different approaches learn the same racing task, and look inside while they do it.
 
 ## What it does
 
-A car sees nine distances and its own speed. It has to get round a track quickly without hitting anything. How it learns that is up to you: copy an instructor, evolve, or learn by trial and error.
+A car sees nine distances and its own speed, and if you like, how they have just changed. It has to get round a track quickly without hitting anything. How it learns that is up to you: copy an instructor, evolve, or learn by trial and error.
 
 - **Watch:** twelve cars drive without a break and get better while you look. Drag the learning curve to see how they drove earlier.
 - **Explain one update:** walks through a real update in three steps: drive, judge, change.
@@ -43,9 +43,11 @@ Each file can be read from top to bottom and starts with the idea in a few lines
 2. `approaches/rules.py`: a driver without learning, and the shape that all approaches share
 3. `imitation/linear.py`: loss, gradient and learning rate in about 20 lines
 4. `imitation/network.py`: backpropagation by hand
-5. `approaches/q_table.py`: learning from rewards with a table
-6. `approaches/dqn.py`, then `approaches/reinforce.py`: the two roads to modern methods
-7. `approaches/ppo.py`: both combined
+5. `approaches/evolution.py`, then `approaches/neat.py`: learning without gradients
+6. `approaches/q_table.py`: learning from rewards with a table
+7. `approaches/dqn.py`, then `approaches/reinforce.py`: the two roads to modern methods
+8. `approaches/ppo.py`: both combined
+9. `approaches/sac.py`: PPO's free steering with DQN's memory
 
 The Learn page in the app suggests experiments to go with them.
 
@@ -54,7 +56,7 @@ The Learn page in the app suggests experiments to go with them.
 ```
 src/racing_lab/
   world/        tracks, car physics, sensors, rewards, levels, instructor. Nothing learns here.
-  approaches/   rules, evolution, Q-table, DQN, REINFORCE, PPO: one file each
+  approaches/   rules, evolution, NEAT, Q-table, DQN, REINFORCE, PPO, SAC: one file each
   imitation/    linear regression, nearest neighbours, random forest, neural network by hand
   training/     training loop, test drives, saved runs, coach, live show, story of one update
   analysis/     decision map, k-means and PCA
@@ -81,7 +83,7 @@ How the parts work together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why i
 
 ## What to expect
 
-Average lap time in seconds from one benchmark: 40 seconds of training or 200 updates for the imitators, default settings, seed 1. It is the best test drive in which all 12 cars finished. "–" means that never happened. Another seed gives other numbers, so compare the pattern, not the decimals.
+Average lap time in seconds from one benchmark: 40 seconds of training or 200 updates for the imitators, default settings, seed 1. It is the best test drive in which all 12 cars finished. "–" means that never happened. Another seed gives other numbers, so compare the pattern, not the decimals. NEAT and SAC are newer than this benchmark, and so is the fairer selection of Evolution on level 6.
 
 | Approach | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|

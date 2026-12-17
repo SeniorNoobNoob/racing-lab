@@ -29,7 +29,7 @@ In the browser, `lab-page.js` receives all messages. `stage-player.js` decides w
 
 ## Shapes
 
-Everything in the world is a tensor with one row per car. `observe()` returns `[cars, 10]`, `step()` takes `[cars, 2]`. There is no loop over cars.
+Everything in the world is a tensor with one row per car. `observe()` returns `[cars, 10]`, or 10 more for every earlier moment with “Looks back”, `step()` takes `[cars, 2]`. There is no loop over cars.
 
 ## Threads
 

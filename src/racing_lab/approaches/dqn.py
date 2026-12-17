@@ -20,6 +20,7 @@ from torch import Tensor
 from racing_lab.approaches.base import (
     DISCRETE_ACTIONS,
     DISCRETE_NAMES,
+    LOOKS_BACK,
     Approach,
     Inspection,
     Metric,
@@ -28,7 +29,6 @@ from racing_lab.approaches.base import (
     Workshop,
 )
 from racing_lab.approaches.networks import build_network, look_inside
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["Dqn", "ReplayMemory"]
 
@@ -39,15 +39,17 @@ DRIVE_STEPS = 32  # steps per update; there is one gradient step after each of t
 class ReplayMemory:
     """Remembers the last `capacity` experiences. When it is full, new ones overwrite the oldest."""
 
-    def __init__(self, capacity: int, device: torch.device):
+    def __init__(self, capacity: int, inputs: int, device: torch.device, action: Tensor | None = None):
+        """`action` is an example of one action if it is not the number of a choice."""
+        action = torch.tensor(0) if action is None else action
         self.capacity = capacity
         self.filled = 0
         self.next_slot = 0
         self.columns = (
-            torch.zeros(capacity, FEATURES, device=device),  # what the driver saw
-            torch.zeros(capacity, dtype=torch.long, device=device),  # which action it took
+            torch.zeros(capacity, inputs, device=device),  # what the driver saw
+            torch.zeros(capacity, *action.shape, dtype=action.dtype, device=device),  # which action it took
             torch.zeros(capacity, device=device),  # the reward
-            torch.zeros(capacity, FEATURES, device=device),  # what it saw next
+            torch.zeros(capacity, inputs, device=device),  # what it saw next
             torch.zeros(capacity, dtype=torch.bool, device=device),  # whether it crashed
         )
 
@@ -77,6 +79,7 @@ class Dqn(Approach):
         Setting("follow", "Target follow rate", 0.01, 0.001, 1.0, "How fast the target network follows. 1 = no copy."),
         Setting("exploration", "Final exploration", 0.05, 0.0, 0.5, "Share of random actions after the first phase."),
         Setting("explore_updates", "Exploration phase", 80, 1, 2000, "Updates until exploration reaches its end."),
+        LOOKS_BACK,
     )
     metrics = (
         Metric("loss", "Prediction error", "Gap between Q and its target. May rise, because targets keep moving."),
@@ -96,10 +99,10 @@ class Dqn(Approach):
         self.explore_updates = options["explore_updates"]
         self.race = workshop.build_race(int(options["cars"]))
         self.actions = torch.tensor(DISCRETE_ACTIONS, device=self.device)
-        self.network = build_network(FEATURES, len(DISCRETE_ACTIONS)).to(self.device)
+        self.network = build_network(self.inputs, len(DISCRETE_ACTIONS)).to(self.device)
         self.target = copy.deepcopy(self.network)
         self.optimizer = torch.optim.Adam(self.network.parameters(), lr=options["learning_rate"])
-        self.memory = ReplayMemory(max(int(options["memory"]), self.race.cars), self.device)
+        self.memory = ReplayMemory(max(int(options["memory"]), self.race.cars), self.inputs, self.device)
         self.updates = 0
 
     @property

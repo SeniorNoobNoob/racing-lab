@@ -128,7 +128,7 @@ export class StagePlayer {
       view.line([...this.trail, place(this.followed)], palette["car-followed"], { width: 0.6, opacity: 0.8 });
       if (this.showsBeams) {
         const range = this.sensors.range;
-        const distances = now.seen[this.followed].slice(0, -1).map((v) => v * range);
+        const distances = now.seen[this.followed].slice(0, this.sensors.angles.length).map((v) => v * range);
         view.beams(now.cars[this.followed], this.sensors.angles, distances, range);
       }
     }

@@ -15,8 +15,19 @@ import torch
 from torch import Tensor
 
 from racing_lab.world.race import Race
+from racing_lab.world.sensors import FEATURES
 
-__all__ = ["DISCRETE_ACTIONS", "DISCRETE_NAMES", "Approach", "Inspection", "Metric", "Option", "Setting", "Workshop"]
+__all__ = [
+    "DISCRETE_ACTIONS",
+    "DISCRETE_NAMES",
+    "LOOKS_BACK",
+    "Approach",
+    "Inspection",
+    "Metric",
+    "Option",
+    "Setting",
+    "Workshop",
+]
 
 # Value-based learners cannot choose "steer 0.37". They pick one of these nine combinations instead.
 _STEERING = ((1.0, "left"), (0.0, "straight"), (-1.0, "right"))
@@ -40,6 +51,17 @@ class Setting:
     def is_whole(self) -> bool:
         """Whether only whole numbers make sense."""
         return isinstance(self.default, int)
+
+
+# Shared by every approach that can take more inputs. The race does the remembering.
+LOOKS_BACK = Setting(
+    "looks_back",
+    "Looks back",
+    0,
+    0,
+    4,
+    "Earlier moments to compare with, 0.5 s apart. 0 sees only now, 1 shows what moves, more is harder to learn.",
+)
 
 
 @dataclass(frozen=True)
@@ -70,6 +92,8 @@ class Inspection:
     options: list[Option] = field(default_factory=list)
     layers: list[list[float]] = field(default_factory=list)  # neuron values, input layer first
     weights: list[list[list[float]]] = field(default_factory=list)  # between those layers, [to][from]
+    # For networks whose connections skip layers: (from, to, weight), neurons counted through all layers in order.
+    links: list[tuple[int, int, float]] = field(default_factory=list)
     value: float | None = None  # expected future reward
 
 
@@ -95,6 +119,8 @@ class Approach(ABC):
     def __init__(self, workshop: Workshop):
         self.device = workshop.device
         self.random = torch.Generator(workshop.device).manual_seed(workshop.seed)
+        self.looks_back = int(workshop.settings.get(LOOKS_BACK.key, 0))
+        self.inputs = FEATURES * (1 + self.looks_back)  # numbers in one observation
         self.judgement: Tensor | None = None  # [steps, cars]: how good each decision of the last update was
         self.steps_driven = 0  # total simulated steps used so far, the fair way to compare approaches
 
@@ -115,7 +141,7 @@ class Approach(ABC):
 
     @abstractmethod
     def inspect(self, observation: Tensor) -> Inspection:
-        """Explain the decision for a single observation [FEATURES]."""
+        """Explain the decision for a single observation [inputs]."""
 
     @abstractmethod
     def export_state(self) -> dict[str, Tensor]:

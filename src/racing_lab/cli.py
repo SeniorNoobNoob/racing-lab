@@ -91,7 +91,7 @@ def _default_runs() -> Path:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="racing-lab", description="Watch ten approaches learn to race.")
+    parser = argparse.ArgumentParser(prog="racing-lab", description="Watch twelve approaches learn to race.")
     parser.add_argument("--runs", type=Path, default=_default_runs(), help="folder for saved runs")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")

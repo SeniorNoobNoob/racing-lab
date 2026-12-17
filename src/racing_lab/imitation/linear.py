@@ -16,7 +16,6 @@ from torch import Tensor
 
 from racing_lab.approaches.base import Inspection, Setting, Workshop
 from racing_lab.imitation.imitator import Imitator
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["LinearImitator"]
 
@@ -34,7 +33,7 @@ class LinearImitator(Imitator):
     def __init__(self, workshop: Workshop):
         super().__init__(workshop)
         self.learning_rate = workshop.settings["learning_rate"]
-        self.weights = np.zeros((FEATURES, 2), dtype=np.float32)
+        self.weights = np.zeros((self.inputs, 2), dtype=np.float32)
         self.bias = np.zeros(2, dtype=np.float32)
 
     def predict(self, seen: np.ndarray) -> np.ndarray:
@@ -60,7 +59,9 @@ class LinearImitator(Imitator):
         steering, throttle = self.act(observation[None])[0].tolist()
         return Inspection(
             action=(steering, throttle),
-            explanation=["Each line is one weight. The whole model is these 20 numbers and 2 biases."],
+            explanation=[
+                f"Each line is one weight. The whole model is these {self.weights.size} numbers and 2 biases."
+            ],
             layers=[observation.tolist(), [steering, throttle]],
             weights=[self.weights.T.tolist()],
         )

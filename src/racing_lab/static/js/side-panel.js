@@ -123,7 +123,7 @@ export class BrainView {
   }
 
   show(inspection) {
-    const { action, explanation, options, options_title: title, layers, weights } = inspection;
+    const { action, explanation, options, options_title: title, layers, weights, links } = inspection;
     const values = options.map((o) => o.value);
     const [low, high] = [Math.min(0, ...values), Math.max(0, ...values)];
     this.text.replaceChildren(
@@ -137,6 +137,6 @@ export class BrainView {
         : []),
     );
     this.#showNetwork(layers.length > 0);
-    if (layers.length) drawNetwork(this.canvas, layers, weights, this.sensorNames);
+    if (layers.length) drawNetwork(this.canvas, layers, weights, links, this.sensorNames);
   }
 }

@@ -17,9 +17,8 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from racing_lab.approaches.base import Approach, Metric, Setting, Workshop
+from racing_lab.approaches.base import LOOKS_BACK, Approach, Metric, Setting, Workshop
 from racing_lab.world.demo_driver import demonstrate
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["Imitator"]
 
@@ -38,6 +37,7 @@ class Imitator(Approach):
             "corrections", "Corrections", 1, 0, 1, "1: the instructor also corrects the student (DAgger). 0: never."
         ),
         Setting("lesson_every", "Updates per lesson", 5, 1, 100, "How many updates pass until the next lesson."),
+        LOOKS_BACK,
     )
     metrics = (
         Metric("training_error", "Training error", "Mean squared error on the examples the model learned from."),
@@ -58,7 +58,7 @@ class Imitator(Approach):
         self.lesson_every = int(options["lesson_every"])
         self.race = workshop.build_race(int(options["cars"]))
         self.shuffle = np.random.default_rng(workshop.seed)
-        self.seen = np.zeros((0, FEATURES), dtype=np.float32)  # the questions: what the car saw
+        self.seen = np.zeros((0, self.inputs), dtype=np.float32)  # the questions: what the car saw
         self.shown = np.zeros((0, 2), dtype=np.float32)  # the answers: what the instructor did
         self.validation_seen, self.validation_shown = self.seen, self.shown
         self.updates = 0

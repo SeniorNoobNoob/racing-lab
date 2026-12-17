@@ -13,9 +13,8 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
-from racing_lab.approaches.base import Approach, Inspection, Metric, Setting, Workshop
+from racing_lab.approaches.base import LOOKS_BACK, Approach, Inspection, Metric, Setting, Workshop
 from racing_lab.approaches.networks import GaussianDriver, look_inside
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["Reinforce"]
 
@@ -43,6 +42,7 @@ class Reinforce(Approach):
         Setting("learning_rate", "Learning rate", 0.003, 0.00001, 0.1, "Size of one step downhill."),
         Setting("discount", "Discount", 0.97, 0.5, 0.999, "How much later rewards count. 0.97 looks about 3 s ahead."),
         Setting("spread", "Start spread", 0.6, 0.05, 2.0, "How random the actions are at the beginning."),
+        LOOKS_BACK,
     )
     metrics = (
         Metric("reward", "Reward per step", "Average reward while trying things out. Should rise."),
@@ -58,7 +58,7 @@ class Reinforce(Approach):
         self.rollout = int(options["rollout"])
         self.discount = options["discount"]
         self.race = workshop.build_race(int(options["cars"]))
-        self.driver = GaussianDriver(FEATURES, options["spread"]).to(self.device)
+        self.driver = GaussianDriver(self.inputs, options["spread"]).to(self.device)
         self.optimizer = torch.optim.Adam(self.driver.parameters(), lr=options["learning_rate"])
 
     @torch.no_grad()

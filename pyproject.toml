@@ -1,7 +1,7 @@
 [project]
 name = "racing-lab"
 version = "0.1.0"
-description = "Watch ten different training approaches learn to race, with every step explained"
+description = "Watch twelve different training approaches learn to race, with every step explained"
 readme = "README.md"
 # 3.13 is the SageMaker container, 3.14 is the version used locally (.python-version).
 requires-python = ">=3.13"

@@ -87,7 +87,16 @@ def _test_drive(
     approach: Approach, level: Level, tracks: tuple[Track, ...], unseen: bool
 ) -> tuple[Score, list[Replay]]:
     cars = max(LAPS, len(tracks))
-    race = Race(tracks, level.obstacles, REWARDS["progress"], cars, TEST_SEED, approach.device, random_start=False)
+    race = Race(
+        tracks,
+        level.obstacles,
+        REWARDS["progress"],
+        cars,
+        TEST_SEED,
+        approach.device,
+        random_start=False,
+        looks_back=approach.looks_back,
+    )
     driving = torch.ones(cars, dtype=torch.bool, device=race.device)
     crashed = torch.zeros_like(driving)
     distance = torch.zeros(cars, device=race.device)

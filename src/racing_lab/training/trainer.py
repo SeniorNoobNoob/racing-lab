@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
-from racing_lab.approaches.base import Approach, Workshop
+from racing_lab.approaches.base import LOOKS_BACK, Approach, Workshop
 from racing_lab.registry import APPROACHES
 from racing_lab.training.config import RunConfig
 from racing_lab.training.evaluate import Evaluation, evaluate
@@ -45,7 +45,9 @@ def build_approach(config: RunConfig, device: torch.device) -> Approach:
     level = LEVELS[config.level]
 
     def build_race(cars: int) -> Race:
-        return Race(level.tracks, level.obstacles, REWARDS[config.reward], cars, config.seed, device)
+        looks_back = int(config.settings.get(LOOKS_BACK.key, 0))
+        reward = REWARDS[config.reward]
+        return Race(level.tracks, level.obstacles, reward, cars, config.seed, device, looks_back=looks_back)
 
     torch.manual_seed(config.seed)  # PyTorch draws the first weights of a network from its global generator
     return APPROACHES[config.approach](Workshop(build_race, config.settings, config.seed, device))

@@ -1,0 +1,28 @@
+name = "NEAT"
+family = "Trial and error"
+tagline = "Evolution that also invents the network."
+source = "approaches/neat.py"
+chapters = [17, 27]
+idea = """
+Plain evolution changes the weights of a network that a person has drawn. NEAT starts with the inputs wired straight to
+the outputs. Mutations add connections and neurons, and what helps stays. Similar networks form a species and compete
+mostly among themselves, so a new idea has time to become useful.
+"""
+steps = [
+  "Create many tiny networks without any neurons in between.",
+  "Let all of them drive and add up their rewards.",
+  "Sort them into species of similar networks.",
+  "Give each species children according to its average score. Its best driver stays unchanged.",
+  "Mix the genes of two parents, change the weights a little, and sometimes add a connection or a neuron.",
+]
+good_at = "Finds a small network by itself. Nobody has to choose layers and neurons, and no gradient is needed."
+struggles_with = "Wasteful like all evolution, and it searches for wiring and weights at once."
+experiments = [
+  "Open Brain while it trains and watch the network grow.",
+  "Set both growth chances to 0 and drive Hairpins. The 22 connections of the start are enough for this track.",
+]
+
+[story]
+drive = "A whole generation drives. Cars that belong to the same driver share one network."
+judge = "Blue cars were among the best of their own species and may have children. Red ones may not."
+change = "The best of every species stays. All others are replaced by children, some with a new connection or neuron."

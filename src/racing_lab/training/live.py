@@ -162,6 +162,8 @@ class LiveSession:
         """Explain what the driver on show would do with this observation."""
         if not self._show:
             raise SessionError("There is no driver to ask yet. Press Start first.")
+        if len(observation) != self._show.inputs:
+            raise ValueError(f"This driver's observations have {self._show.inputs} numbers.")
         return self._show.inspect(observation)
 
     def explain_update(self) -> dict[str, Any]:

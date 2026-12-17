@@ -14,30 +14,29 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
-from racing_lab.approaches.base import Approach, Inspection, Metric, Setting, Workshop
-from racing_lab.world.sensors import FEATURES, standardize
+from racing_lab.approaches.base import LOOKS_BACK, Approach, Inspection, Metric, Setting, Workshop
+from racing_lab.world.sensors import standardize
 
 __all__ = ["Evolution"]
 
 HIDDEN = 16
 ACTIONS = 2
-GENES = (FEATURES + 1) * HIDDEN + (HIDDEN + 1) * ACTIONS  # weights and biases of both layers
 
 
-def unpack(genes: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    """Cut the list of genes [drivers, GENES] into the weights and biases of a two-layer network."""
+def unpack(genes: Tensor, inputs: int) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """Cut the list of genes [drivers, genes] into the weights and biases of a two-layer network."""
     drivers = len(genes)
-    sizes = (FEATURES * HIDDEN, HIDDEN, HIDDEN * ACTIONS, ACTIONS)
+    sizes = (inputs * HIDDEN, HIDDEN, HIDDEN * ACTIONS, ACTIONS)
     first, first_bias, second, second_bias = genes.split(sizes, dim=1)
-    return first.view(drivers, HIDDEN, FEATURES), first_bias, second.view(drivers, ACTIONS, HIDDEN), second_bias
+    return first.view(drivers, HIDDEN, inputs), first_bias, second.view(drivers, ACTIONS, HIDDEN), second_bias
 
 
 def think(genes: Tensor, observations: Tensor) -> tuple[Tensor, Tensor]:
     """Run each driver's own network on its own observations. Returns the actions and the hidden neurons.
 
-    Shapes: genes [drivers, GENES], observations [drivers, cars per driver, FEATURES].
+    Shapes: genes [drivers, genes], observations [drivers, cars per driver, inputs].
     """
-    first, first_bias, second, second_bias = unpack(genes)
+    first, first_bias, second, second_bias = unpack(genes, observations.shape[-1])
     hidden = torch.tanh(standardize(observations) @ first.transpose(1, 2) + first_bias[:, None])
     return torch.tanh(hidden @ second.transpose(1, 2) + second_bias[:, None]), hidden
 
@@ -51,6 +50,7 @@ class Evolution(Approach):
         Setting("mutation", "Mutation", 0.2, 0.005, 1.0, "How far a child's weights move away from its parent's."),
         Setting("laps", "Cars per driver", 4, 1, 16, "Attempts per driver. One lucky start should not decide."),
         Setting("duration", "Steps per generation", 250, 50, 400, "How long every generation drives (10 = 1 second)."),
+        LOOKS_BACK,
     )
     metrics = (
         Metric("best_score", "Best driver", "Reward of the best driver of this generation. Should rise."),
@@ -68,11 +68,12 @@ class Evolution(Approach):
         self.cars_each = int(options["laps"])
         self.duration = int(options["duration"])
         self.race = workshop.build_race(self.population * self.cars_each)
+        self.gene_count = (self.inputs + 1) * HIDDEN + (HIDDEN + 1) * ACTIONS  # weights and biases of both layers
         self.genes = 0.5 * self._noise(self.population)
         self.champion = self.genes[0]
 
     def _noise(self, count: int) -> Tensor:
-        return torch.randn(count, GENES, generator=self.random, device=self.device)
+        return torch.randn(count, self.gene_count, generator=self.random, device=self.device)
 
     def _drive_generation(self) -> Tensor:
         """Let every driver race and return its total reward, averaged over its cars [population]."""
@@ -81,14 +82,15 @@ class Evolution(Approach):
         driving = torch.ones(race.cars, device=self.device)  # turns 0 after a crash, so nothing counts any more
         score = torch.zeros(race.cars, device=self.device)
         for _ in range(self.duration):
-            # Car 0 belongs to driver 0, car 1 to driver 1 and so on, starting over after the last driver.
-            seen = race.observe().view(self.cars_each, self.population, FEATURES).transpose(0, 1)
+            # The first cars belong to driver 0, the next ones to driver 1 and so on. Neighbouring cars are on
+            # different tracks, so no driver is judged by a single one.
+            seen = race.observe().view(self.population, self.cars_each, self.inputs)
             actions, _ = think(self.genes, seen)
-            result = race.step(actions.transpose(0, 1).reshape(-1, ACTIONS) * driving[:, None])
+            result = race.step(actions.reshape(-1, ACTIONS) * driving[:, None])
             score += result.reward * driving
             self.steps_driven += int(driving.sum())
             driving = driving * ~result.crashed
-        return score.view(self.cars_each, self.population).mean(0)
+        return race.even_out(score).view(self.population, self.cars_each).mean(1)
 
     def train_step(self) -> dict[str, float]:
         """One generation: drive, select, multiply."""
@@ -101,7 +103,7 @@ class Evolution(Approach):
 
         # For the explanation view: above zero means good enough for the elite.
         border = score[ranking[self.elite - 1 : self.elite + 1]].mean()
-        self.judgement = (score - border).repeat(self.cars_each).expand(self.duration, -1)
+        self.judgement = (score - border).repeat_interleave(self.cars_each).expand(self.duration, -1)
 
         # Multiplication: every child copies a random elite driver with small random changes.
         children = self.population - self.elite
@@ -122,7 +124,7 @@ class Evolution(Approach):
     def inspect(self, observation: Tensor) -> Inspection:
         """Show the champion's network."""
         actions, hidden = think(self.champion[None], observation[None, None])
-        first, _, second, _ = unpack(self.champion[None])
+        first, _, second, _ = unpack(self.champion[None], self.inputs)
         steering, throttle = actions[0, 0].tolist()
         return Inspection(
             action=(steering, throttle),

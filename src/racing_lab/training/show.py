@@ -41,10 +41,17 @@ WAITING, DRIVING, CRASHED, STOPPED = range(4)
 class Show:
     """The cars of the show, one step at a time. No threads and no clock in here."""
 
-    def __init__(self, level: Level, track: int = 0, unseen: bool = False):
+    def __init__(self, level: Level, track: int = 0, unseen: bool = False, looks_back: int = 0):
         chosen = (level.unseen_tracks if unseen else level.tracks)[track]
         self.race = Race(
-            [chosen], level.obstacles, REWARDS["progress"], CARS, 1, torch.device("cpu"), random_start=False
+            [chosen],
+            level.obstacles,
+            REWARDS["progress"],
+            CARS,
+            1,
+            torch.device("cpu"),
+            random_start=False,
+            looks_back=looks_back,
         )
         self.steps = 0
         self.phase = [WAITING] * CARS
@@ -122,7 +129,7 @@ class LiveShow:
     def __init__(self, config: RunConfig, send: Callable[..., None], has_audience: Callable[[], bool]):
         self._approach = build_approach(config, torch.device("cpu"))
         self._level = LEVELS[config.level]
-        self._show = Show(self._level)
+        self._show = Show(self._level, looks_back=self._approach.looks_back)
         self._send = send
         self._has_audience = has_audience
         self._lock = threading.Lock()  # guards the driver copy and the show
@@ -148,9 +155,14 @@ class LiveShow:
 
     def choose_track(self, track: int, unseen: bool) -> None:
         """Move the show to another track of the level. Raises IndexError if there is no such track."""
-        show = Show(self._level, track, unseen)
+        show = Show(self._level, track, unseen, self._approach.looks_back)
         with self._lock:
             self._show = show
+
+    @property
+    def inputs(self) -> int:
+        """How many numbers the driver on show expects in an observation."""
+        return self._approach.inputs
 
     def inspect(self, observation: Tensor) -> dict[str, Any]:
         """Look into the head of the driver on show."""

@@ -17,7 +17,6 @@ from torch import Tensor
 
 from racing_lab.approaches.base import Inspection, Metric, Setting, Workshop
 from racing_lab.imitation.imitator import Imitator
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["Network", "NetworkImitator"]
 
@@ -89,7 +88,7 @@ class NetworkImitator(Imitator):
         self.momentum = options["momentum"]
         self.batch = int(options["batch"])
         neurons = int(options["neurons"])
-        self.network = Network((FEATURES, neurons, neurons, 2), self.shuffle)
+        self.network = Network((self.inputs, neurons, neurons, 2), self.shuffle)
         self.slope_size = 0.0
 
     def fit(self) -> None:

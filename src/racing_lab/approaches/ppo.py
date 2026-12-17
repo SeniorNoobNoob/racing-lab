@@ -21,9 +21,8 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor
 
-from racing_lab.approaches.base import Approach, Inspection, Metric, Setting, Workshop
+from racing_lab.approaches.base import LOOKS_BACK, Approach, Inspection, Metric, Setting, Workshop
 from racing_lab.approaches.networks import GaussianDriver, build_network, look_inside
-from racing_lab.world.sensors import FEATURES
 
 __all__ = ["Ppo", "advantages"]
 
@@ -76,6 +75,7 @@ class Ppo(Approach):
         ),
         Setting("curiosity", "Entropy bonus", 0.01, 0.0, 0.1, "Small reward for staying random, so it keeps trying."),
         Setting("spread", "Start spread", 0.7, 0.05, 2.0, "How random the actions are at the beginning."),
+        LOOKS_BACK,
     )
     metrics = (
         Metric("reward", "Reward per step", "Average reward while trying things out. Should rise."),
@@ -100,8 +100,8 @@ class Ppo(Approach):
         self.passes = int(options["passes"])
         self.curiosity = options["curiosity"]
         self.race = workshop.build_race(int(options["cars"]))
-        self.actor = GaussianDriver(FEATURES, options["spread"]).to(self.device)
-        self.critic = build_network(FEATURES, 1).to(self.device)
+        self.actor = GaussianDriver(self.inputs, options["spread"]).to(self.device)
+        self.critic = build_network(self.inputs, 1).to(self.device)
         self.parameters = [*self.actor.parameters(), *self.critic.parameters()]
         self.optimizer = torch.optim.Adam(self.parameters, lr=options["learning_rate"])
 
