@@ -22,6 +22,7 @@ The lessons link to the matching chapters of [Machine Learning Explained in 27 M
 Needs [uv](https://docs.astral.sh/uv/). It installs everything else, including the right Python version.
 
 ```sh
+git clone https://github.com/SeniorNoobNoob/racing-lab.git && cd racing-lab
 uv run racing-lab                                    # open the app on http://127.0.0.1:8765
 uv run racing-lab train ppo --level 3 --minutes 2    # train without a browser
 uv run racing-lab train ppo --level 3 --from RUN_ID  # train a saved driver further
@@ -72,7 +73,7 @@ cloud/          optional AWS SageMaker runs, a separate project
 tests/  docs/  scripts/check.sh
 ```
 
-How the parts work together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md).
+Everything in one place, with diagrams and measurements: [docs/REFERENCE.md](docs/REFERENCE.md). How the parts work together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## The levels
 
